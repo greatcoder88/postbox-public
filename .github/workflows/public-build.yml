@@ -19,6 +19,51 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Pad sculptural PostBox icon to adaptive safe zone
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFilter
+
+          path = "app/src/main/res/drawable-nodpi/postbox_launcher_art.jpg"
+          src = Image.open(path).convert("RGB")
+          w, h = src.size
+          size = 1024
+
+          # Build seamless 4-corner bilinear gradient from the image's own corners.
+          tl = src.getpixel((0, 0))
+          tr = src.getpixel((w - 1, 0))
+          bl = src.getpixel((0, h - 1))
+          br = src.getpixel((w - 1, h - 1))
+
+          bg = Image.new("RGB", (size, size))
+          px = bg.load()
+          for y in range(size):
+              ty = y / (size - 1)
+              for x in range(size):
+                  tx = x / (size - 1)
+                  r = int((1-tx)*(1-ty)*tl[0] + tx*(1-ty)*tr[0] + (1-tx)*ty*bl[0] + tx*ty*br[0])
+                  g = int((1-tx)*(1-ty)*tl[1] + tx*(1-ty)*tr[1] + (1-tx)*ty*bl[1] + tx*ty*br[1])
+                  b = int((1-tx)*(1-ty)*tl[2] + tx*(1-ty)*tr[2] + (1-tx)*ty*bl[2] + tx*ty*br[2])
+                  px[x, y] = (r, g, b)
+
+          # Scale original to 74% so the 3D postbox spans ~52.5% height (fits Android 61% safe zone).
+          fg_size = int(size * 0.74)
+          fg = src.resize((fg_size, fg_size), Image.LANCZOS)
+
+          # Soft feathered alpha mask so edges blend seamlessly into the crimson satin background.
+          mask = Image.new("L", (fg_size, fg_size), 0)
+          draw = ImageDraw.Draw(mask)
+          inset = 52
+          draw.rounded_rectangle((inset, inset, fg_size - inset, fg_size - inset), radius=96, fill=255)
+          mask = mask.filter(ImageFilter.GaussianBlur(radius=34))
+
+          offset = (size - fg_size) // 2
+          bg.paste(fg, (offset, offset), mask)
+          bg.save(path, format="JPEG", quality=95)
+          print(f"Padded {path}: {size}x{size}, fg={fg_size}x{fg_size}, corners={tl}/{tr}/{bl}/{br}")
+          PY
+
       - name: Test and build unsigned APK
         run: >-
           ./gradlew :app:testDebugUnitTest

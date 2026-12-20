@@ -1,13 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome tall domed PostBox silhouette matching the sculptural launcher icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.95" android:scaleY="0.95">
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-            android:pathData="M26,47 L82,47 L82,76 Q82,81 77,81 L31,81 Q26,81 26,76 Z M34,52 L74,52 L74,70 L68,70 L68,75 L61,70 L34,70 Z" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.92" android:scaleY="0.92">
+        <!-- Domed cap -->
         <path android:fillColor="#FFFFFFFF"
-            android:pathData="M29,43 C31,29 42,23 54,23 C66,23 77,29 79,43 Z M25,43 L83,43 Q86,43 86,46 Q86,49 83,49 L25,49 Q22,49 22,46 Q22,43 25,43 Z" />
+            android:pathData="M29,34 C31,20 42,14 54,14 C66,14 77,20 79,34 Z" />
+        <!-- Overhanging collar rim -->
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M26,33 L82,33 Q85,33 85,36 Q85,39 82,39 L26,39 Q23,39 23,36 Q23,33 26,33 Z" />
+        <!-- Tapered body with recessed horizontal slot cutout -->
         <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-            android:pathData="M36,54 L72,54 L72,68 L66,68 L66,72 L60,68 L36,68 Z M38,55.5 L54,64.5 L70,55.5 L66,55.5 L54,62 L42,55.5 Z" />
+            android:pathData="M31,39 L77,39 L72,82 L36,82 Z M39,49 L69,49 Q71,49 71,51 L71,53 Q71,55 69,55 L39,55 Q37,55 37,53 L37,51 Q37,49 39,49 Z" />
+        <!-- Flared pedestal base -->
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M32,81 L76,81 Q79,81 79,84 L79,88 Q79,91 76,91 L32,91 Q29,91 29,88 L29,84 Q29,81 32,81 Z" />
     </group>
 </vector>
