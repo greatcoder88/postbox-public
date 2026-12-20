@@ -49,6 +49,9 @@ class NotificationSectionConventionTest {
             // an operation status, not section content.
             "work/InitialSyncWorker.kt",
             "work/RecategorizeWorker.kt",
+            // Drive operation results and backup-attention alerts report the
+            // user's backup state; they are not inbox/finance/alerts content.
+            "work/DriveBackupNotifications.kt",
         )
 
     private fun postsNotifications(source: String): Boolean =

@@ -93,6 +93,9 @@ class SystemBarInsetOwnershipConventionTest {
             setOf(
                 "ui/components/MessageComposerBar.kt",
                 "ui/navigation/ClearSmsApp.kt",
+                // This is a separate Activity with its own edge-to-edge window,
+                // not a screen nested in ClearSmsApp's inset-owning NavHost.
+                "ui/settings/DriveBackupActivity.kt",
             )
         val forbidden =
             listOf(

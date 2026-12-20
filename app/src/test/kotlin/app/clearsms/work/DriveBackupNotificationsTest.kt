@@ -12,12 +12,10 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.Shadows.shadowOf
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class DriveBackupNotificationsTest {
     @Test fun `automatic backup alert is generic and is removed after recovery`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
