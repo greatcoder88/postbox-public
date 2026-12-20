@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sculptural 3D warm-ivory PostBox on full-bleed crimson satin gradient. -->
+<!-- PostBox speech bubble and envelope on a blue gradient. -->
 <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
     android:src="@drawable/postbox_launcher_art"
     android:gravity="fill" />
