@@ -5,7 +5,7 @@
          these as seed colors. -->
     <color name="seed_primary_teal">#FF006A60</color>
     <color name="seed_secondary_indigo">#FF3F51B5</color>
-    <color name="ic_launcher_background">#FFFAFAFA</color>
+    <color name="ic_launcher_background">#FF1C2128</color>
 
     <!-- Fixed semantic amount colors (light variant). Deliberately outside
          the Material dynamic palette: debit must always read red, credit
