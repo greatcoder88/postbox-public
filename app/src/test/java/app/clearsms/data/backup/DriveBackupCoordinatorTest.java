@@ -1,0 +1,69 @@
+package app.clearsms.data.backup;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+public class DriveBackupCoordinatorTest {
+    private static final byte[] BACKUP = "new backup".getBytes(StandardCharsets.UTF_8);
+    private static class FakeStore implements DriveBackupCoordinator.Store {
+        boolean corrupt, listFails, cleanupFails, listMismatch, uploadFails, missingCandidate;
+        List<String> deleted = new ArrayList<>();
+        DriveBackupCoordinator.RemoteFile candidate;
+        public DriveBackupCoordinator.RemoteFile upload(byte[] data) throws IOException {
+            if (uploadFails) throw new IOException("upload interrupted");
+            return candidate = new DriveBackupCoordinator.RemoteFile("candidate", corrupt ? "bad" : DriveBackupCoordinator.sha256(data), data.length, 200);
+        }
+        public List<DriveBackupCoordinator.RemoteFile> list() throws IOException {
+            if (listFails) throw new IOException("offline");
+            if (missingCandidate) return Collections.singletonList(new DriveBackupCoordinator.RemoteFile("old", "ignored", 1, 100));
+            DriveBackupCoordinator.RemoteFile listed = listMismatch
+                ? new DriveBackupCoordinator.RemoteFile(candidate.id, "wrong", candidate.size, candidate.createdAtMs)
+                : candidate;
+            return Arrays.asList(new DriveBackupCoordinator.RemoteFile("old", "ignored", 1, 100), listed,
+                new DriveBackupCoordinator.RemoteFile("newer", "ignored", 1, 300));
+        }
+        public void delete(String id) throws IOException {
+            if (cleanupFails) throw new IOException("offline");
+            deleted.add(id);
+        }
+    }
+    @Test public void publishesBeforePruningAndDoesNotDeleteNewerUpload() throws Exception {
+        FakeStore store = new FakeStore();
+        DriveBackupCoordinator.Outcome result = new DriveBackupCoordinator(store).publish(BACKUP);
+        assertEquals(Collections.singletonList("old"), store.deleted);
+        assertEquals(0, result.cleanupFailures);
+    }
+    @Test public void interruptedUploadNeverDeletesOldBackup() throws Exception {
+        FakeStore store = new FakeStore(); store.uploadFails = true;
+        try { new DriveBackupCoordinator(store).publish(BACKUP); fail("upload failure ignored"); }
+        catch (IOException expected) { assertTrue(store.deleted.isEmpty()); }
+    }
+    @Test public void unlistedCandidateNeverDeletesOldBackup() throws Exception {
+        FakeStore store = new FakeStore(); store.missingCandidate = true;
+        try { new DriveBackupCoordinator(store).publish(BACKUP); fail("missing upload accepted"); }
+        catch (IOException expected) { assertTrue(store.deleted.isEmpty()); }
+    }
+    @Test public void failedVerificationNeverDeletesOldBackup() throws Exception {
+        FakeStore store = new FakeStore(); store.corrupt = true;
+        try { new DriveBackupCoordinator(store).publish(BACKUP); fail("corruption accepted"); }
+        catch (IOException expected) { assertTrue(store.deleted.isEmpty()); }
+    }
+    @Test public void listingFailureNeverDeletesOldBackup() throws Exception {
+        FakeStore store = new FakeStore(); store.listFails = true;
+        try { new DriveBackupCoordinator(store).publish(BACKUP); fail("listing failure ignored"); }
+        catch (IOException expected) { assertTrue(store.deleted.isEmpty()); }
+    }
+    @Test public void cleanupFailureIsReportedWithoutLosingNewBackup() throws Exception {
+        FakeStore store = new FakeStore(); store.cleanupFails = true;
+        assertEquals(1, new DriveBackupCoordinator(store).publish(BACKUP).cleanupFailures);
+    }
+    @Test public void changedCandidateInListingNeverDeletesOldBackup() throws Exception {
+        FakeStore store = new FakeStore(); store.listMismatch = true;
+        try { new DriveBackupCoordinator(store).publish(BACKUP); fail("changed candidate accepted"); }
+        catch (IOException expected) { assertTrue(store.deleted.isEmpty()); }
+    }
+
+}

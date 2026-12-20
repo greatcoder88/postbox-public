@@ -111,9 +111,9 @@ class BundledLogosTest {
     }
 
     @Test
-    fun `app declares no network permission - logos can never be fetched at runtime`() {
+    fun `network permissions are declared for optional Drive backup`() {
         val manifest = BrandResolutionTest.repoFile("app/src/main/AndroidManifest.xml").readText()
-        assertThat(manifest).doesNotContain("android.permission.INTERNET")
-        assertThat(manifest).doesNotContain("ACCESS_NETWORK_STATE")
+        assertThat(manifest).contains("android.permission.INTERNET")
+        assertThat(manifest).contains("ACCESS_NETWORK_STATE")
     }
 }

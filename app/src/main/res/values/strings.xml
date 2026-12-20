@@ -249,7 +249,7 @@
     <string name="rules_import">Import rules</string>
     <string name="rules_export">Export rules</string>
     <string name="rules_share">Share rules with developer</string>
-    <string name="rules_share_subject">Clear SMS rules contribution</string>
+    <string name="rules_share_subject">Postbox rules contribution</string>
     <string name="rules_import_success">Rules imported</string>
     <string name="rules_import_failed">That file is not a valid rules document</string>
 
@@ -270,14 +270,14 @@
     <string name="rule_wizard_test_invalid">Invalid pattern: %1$s</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_welcome_title">Welcome to Clear SMS</string>
+    <string name="onboarding_welcome_title">Welcome to Postbox</string>
     <string name="onboarding_welcome_body">Your inbox, organized. Messages are categorized, transactions tracked and OTPs surfaced - entirely on this device. No servers, no ads, no tracking.</string>
     <string name="onboarding_get_started">Get started</string>
     <string name="onboarding_permissions_title">Permissions</string>
-    <string name="onboarding_permissions_body">Clear SMS needs SMS access to organize your messages, and contacts access to recognize people you know. Nothing ever leaves your phone.</string>
+    <string name="onboarding_permissions_body">Postbox needs SMS access to organize your messages, and contacts access to recognize people you know.</string>
     <string name="onboarding_grant_permissions">Grant permissions</string>
-    <string name="onboarding_default_sms_title">Make Clear SMS your SMS app</string>
-    <string name="onboarding_default_sms_body">To receive and send messages, Clear SMS must be your default SMS app. You can switch back at any time.</string>
+    <string name="onboarding_default_sms_title">Make Postbox your SMS app</string>
+    <string name="onboarding_default_sms_body">To receive and send messages, Postbox must be your default SMS app. You can switch back at any time.</string>
     <string name="onboarding_set_default">Set as default</string>
     <string name="onboarding_sync_title">Organizing your inbox</string>
     <string name="onboarding_sync_body">Importing and categorizing your existing messages. This continues in the background.</string>
@@ -453,7 +453,7 @@
     <string name="settings_transaction_notifications">Transaction notifications</string>
     <string name="settings_transaction_notifications_summary">Show the parsed amount instead of the raw message</string>
     <string name="settings_system_notifications">Customise notifications</string>
-    <string name="settings_system_notifications_summary">Opens Android\'s settings for Clear SMS - sound, vibration and importance for each category live there</string>
+    <string name="settings_system_notifications_summary">Opens Android\'s settings for Postbox - sound, vibration and importance for each category live there</string>
     <string name="settings_system_notifications_no_handler">This device has no screen for notification settings</string>
     <string name="settings_swipe_right">Swipe right action</string>
     <string name="settings_swipe_left">Swipe left action</string>
@@ -579,11 +579,11 @@
 
     <!-- Privacy policy content -->
     <string name="privacy_ondevice_title">All processing happens on your device</string>
-    <string name="privacy_ondevice_body">Categorization, OTP extraction and transaction parsing run entirely on this phone. Clear SMS has no servers and makes no network calls at runtime. Your messages are never uploaded, shared or analyzed anywhere else.</string>
+    <string name="privacy_ondevice_body">Categorization, OTP extraction and transaction parsing run entirely on this phone. Optional Google Drive backup uploads your messages and settings to your Google account.</string>
     <string name="privacy_no_network_title">No analytics, no tracking, no ads</string>
-    <string name="privacy_no_network_body">The app contains no analytics SDKs, crash reporters that transmit data, advertising frameworks or proprietary services.</string>
+    <string name="privacy_no_network_body">The app does not include advertising or analytics SDKs. Optional Google Drive backup uses Google services.</string>
     <string name="privacy_backups_title">Backups are yours</string>
-    <string name="privacy_backups_body">Backups are plain local files saved where you choose. They are never sent anywhere automatically.</string>
+    <string name="privacy_backups_body">Local backups are saved where you choose. Optional Google Drive backup can run manually or on the schedule you select.</string>
     <string name="privacy_rules_title">Transparent rules</string>
     <string name="privacy_rules_body">Every categorization rule is human-readable JSON you can inspect, edit, export and contribute back to the community. Sharing rules with the developer is always an explicit action that uses your email app.</string>
 
@@ -714,7 +714,7 @@
     </plurals>
 
     <!-- Default-SMS-role banner -->
-    <string name="inbox_default_sms_banner">Clear SMS is not your default SMS app - new messages won\'t arrive here</string>
+    <string name="inbox_default_sms_banner">Postbox is not your default SMS app - new messages won\'t arrive here</string>
     <string name="inbox_default_sms_dismiss">Dismiss</string>
 
     <!-- Rule editing -->
@@ -756,7 +756,7 @@
     <string name="bin_delete_forever">Delete forever</string>
     <string name="bin_empty_bin">Empty bin</string>
     <string name="bin_restored">Message restored</string>
-    <string name="bin_restored_app_only">Restored in Clear SMS only - could not write it back to the system SMS store</string>
+    <string name="bin_restored_app_only">Restored in Postbox only - could not write it back to the system SMS store</string>
     <string name="bin_delete_forever_title">Delete forever?</string>
     <string name="bin_delete_forever_message">This message will be permanently removed. This cannot be undone.</string>
     <string name="bin_empty_confirm_title">Empty recycle bin?</string>
@@ -884,4 +884,169 @@
     <string name="extract_key_tracking_id">Tracking ID</string>
     <string name="transaction_type_debit">Debit</string>
     <string name="transaction_type_credit">Credit</string>
+    <plurals name="drive_ux_message_count">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <plurals name="drive_ux_settings_applied_count">
+        <item quantity="one">%1$d setting applied</item>
+        <item quantity="other">%1$d settings applied</item>
+    </plurals>
+    <plurals name="drive_ux_restored_count">
+        <item quantity="one">%1$d message restored</item>
+        <item quantity="other">%1$d messages restored</item>
+    </plurals>
+    <string name="drive_ux_restore_from_backup">Restore from backup</string>
+    <string name="drive_ux_review_drive">Restore from Drive</string>
+    <string name="drive_ux_review_recovery">Recovery copy on phone</string>
+    <string name="drive_ux_automatic_description">Back up your messages to Google Drive automatically.</string>
+    <string name="drive_ux_restore_running">Restore in progress</string>
+    <string name="drive_ux_restore_attention">Restore needs attention</string>
+    <string name="drive_ux_restore_completed">Restore completed</string>
+    <string name="drive_ux_last_restored">Last restored: %1$s</string>
+    <string name="drive_ux_review_intro">Review a Google Drive backup before restoring.</string>
+    <string name="drive_ux_find_backup">Find Drive backup</string>
+    <string name="drive_ux_previous_restore">Previous restore</string>
+    <string name="drive_ux_completed_at">Completed · %1$s</string>
+    <string name="drive_ux_view_details">View details</string>
+    <string name="drive_ux_recover_required">Recover interrupted restore</string>
+    <string name="drive_ux_undo_restore">Undo last Drive restore</string>
+    <string name="drive_ux_local_copy">Safety copy on this phone</string>
+    <string name="drive_ux_safety_explanation">Review the safety copy saved on this phone before restoring it.</string>
+    <string name="drive_ux_review_copy">Review safety copy</string>
+    <string name="drive_review_drive_note">A safety copy is saved on this phone before restoring.</string>
+    <string name="drive_review_recovery_note">Android SMS storage is unchanged.</string>
+    <string name="drive_ux_drive_warning">Replaces current Postbox data and settings. Android SMS storage is unchanged.</string>
+    <string name="drive_ux_recovery_warning">Replaces current Postbox data and settings with this copy. Changes since this copy was saved may be lost.</string>
+    <string name="drive_ux_messages_restored">%1$d messages restored</string>
+    <string name="drive_ux_settings_applied">%1$d settings applied</string>
+    <string name="drive_ux_saved_inside">Messages are saved in Postbox, not Android SMS storage.</string>
+    <string name="drive_ux_restore_issues">%1$d items skipped; %2$d values used defaults.</string>
+    <string name="drive_mock_back">Back</string>
+    <string name="drive_mock_last_backup">Last backup</string>
+    <string name="drive_mock_manual_backup">Manual backup</string>
+    <string name="drive_mock_automatic_backup">Automatic backup</string>
+    <string name="drive_mock_restoring_title">Restoring backup</string>
+    <string name="drive_mock_restore_title">Restore backup</string>
+    <string name="drive_mock_backup_found">Backup found</string>
+    <string name="drive_mock_recovery_found">Safety copy found</string>
+    <string name="drive_mock_message_count">%1$d messages</string>
+    <string name="drive_mock_messages_settings">Messages and settings</string>
+    <string name="drive_mock_restore_button">Restore backup</string>
+    <string name="drive_mock_done">Done</string>
+    <string name="drive_backup_title">Google Drive backup</string>
+    <string name="drive_backup_summary">Back up and restore messages and settings</string>
+    <string name="drive_backup_description">Back up your SMS and Postbox settings to your Google account. MMS attachments are not included.</string>
+    <string name="drive_backup_privacy">Backup content is not password-encrypted. Google Drive protects it in transit and at rest.</string>
+    <string name="drive_backup_connect">Connect Google Drive</string>
+    <string name="drive_backup_connected">Google account linked</string>
+    <string name="drive_backup_disconnected">No Google account linked</string>
+    <string name="drive_backup_now">Back up now</string>
+    <string name="drive_backup_restore">Find backup to restore</string>
+    <string name="drive_backup_schedule">Automatic backup</string>
+    <string name="drive_backup_manual">Off</string>
+    <string name="drive_backup_daily">Daily</string>
+    <string name="drive_backup_weekly">Weekly</string>
+    <string name="drive_backup_busy">Working…</string>
+    <string name="drive_backup_ready">Ready</string>
+    <string name="drive_backup_failed">Could not complete the operation. Check your connection and Google authorization.</string>
+    <string name="drive_backup_saved">Backup completed</string>
+    <string name="drive_backup_cleanup_warning">Backup completed, but an older copy could not be removed.</string>
+    <string name="drive_backup_restore_title">Restore backup?</string>
+    <string name="drive_backup_restore_message">Backup date: %2$s. This backup has %1$d messages. Restoring replaces current Postbox data and applies saved settings. Messages are restored inside Postbox, not to Android system SMS storage. A private recovery copy is kept on this device.</string>
+    <string name="drive_backup_restore_button">Restore</string>
+    <string name="drive_backup_cancel">Cancel</string>
+    <string name="drive_backup_restored">Messages and settings restored</string>
+    <string name="drive_backup_partial">A restore was interrupted after changes may have begun. Restore the previous data from this device before starting another Drive restore or backup. Do not uninstall the app.</string>
+    <string name="drive_backup_last">Last successful backup: %1$s</string>
+    <string name="drive_backup_schedule_enabled">Automatic backup setting updated</string>
+    <string name="drive_backup_recovery">Restore previous data from this device</string>
+    <string name="drive_privacy_summary">On-device processing and optional Drive backup</string>
+    <string name="drive_privacy_processing">Message categorization and analysis run on your device. If you choose Google Drive backup, your selected message and settings data are uploaded to your Google Drive.</string>
+    <string name="drive_privacy_network">This version includes Google Play services to authorize optional Drive backup. It does not include an advertising or analytics SDK.</string>
+    <string name="drive_privacy_backups">Local backup remains available. Drive backup is optional; its ZIP is not password-encrypted and is stored in app-specific Drive data. Google Drive storage and access rules apply.</string>
+    <string name="drive_permissions_network">Used for optional Google Drive authorization, upload and restore.</string>
+    <string name="drive_backup_account">Google account: %1$s</string>
+    <string name="drive_backup_signin_needed">Google Drive needs you to reconnect.</string>
+    <string name="drive_backup_error_upload">The latest automatic backup failed. The previous backup was kept.</string>
+    <string name="drive_backup_error_cleanup">Backup succeeded, but an older copy could not be removed.</string>
+    <string name="drive_backup_manage_access">Manage Google account access</string>
+    <string name="drive_backup_verify">Check connection</string>
+    <string name="drive_check_progress">Checking Google Drive access…</string>
+    <string name="drive_check_success">Google Drive access verified for %1$s. This did not run a backup.</string>
+    <string name="drive_check_error">Could not check access. Check your internet connection and try again. Google may ask you to allow access again.</string>
+    <string name="drive_check_cancelled">Account selection cancelled.</string>
+    <string name="drive_switch_success">Google Drive is now linked to %1$s. This did not run a backup.</string>
+    <string name="drive_switch_cancelled">Account selection cancelled. Your previous account is still linked.</string>
+    <string name="drive_switch_error_previous">Could not link the selected account. Your previous account is still linked. Check its access and try again. Personal-mode projects only allow the Google account that created them.</string>
+    <string name="drive_backup_connection_error">Could not verify Google Drive access. Check your internet connection and try again; Google may ask you to allow access again. (%1$s: %2$s)</string>
+    <string name="drive_stage_waiting">Waiting for the network or Android to start backup…</string>
+    <string name="drive_stage_connecting">Connecting to Google Drive…</string>
+    <string name="drive_stage_preparing">Preparing your messages and settings…</string>
+    <string name="drive_stage_uploading">Uploading and verifying your backup…</string>
+    <string name="drive_stage_starting">Starting backup…</string>
+    <string name="drive_stage_background">You can leave this screen. Android will continue the backup when conditions permit.</string>
+    <string name="drive_schedule_explanation">Android may delay scheduled backups to save battery or until the internet is available.</string>
+    <string name="drive_stage_finding">Finding and checking your Drive backup…</string>
+    <string name="drive_stage_checking_recovery">Checking the recovery copy on this device…</string>
+    <string name="drive_stage_restoring">Restoring messages and settings…</string>
+    <string name="drive_stage_restoring_background">Restoring messages and settings…</string>
+    <string name="drive_restore_preparing">Preparing the restore on this device…</string>
+    <string name="drive_restore_waiting">Waiting for Android to start restore…</string>
+    <string name="drive_restore_can_leave">You can leave this screen. If Android interrupts the restore after data changes begin, review the recovery copy before retrying.</string>
+    <string name="drive_restore_summary">Last restore: %1$d messages and %2$d settings applied.</string>
+    <string name="drive_restore_view_details">View restore details</string>
+    <string name="drive_restore_not_started">Restore could not be confirmed. Check your data and any recovery copy before trying again.</string>
+    <string name="drive_restore_notification_title">Postbox restore</string>
+    <string name="drive_restore_notification_success">Postbox restore completed</string>
+    <string name="drive_restore_notification_failure">Postbox restore needs attention</string>
+    <string name="drive_restore_notification_open">Open Postbox to review the result.</string>
+    <string name="drive_restore_blocked_backup">A restore needs attention. Finish or recover it before starting a backup.</string>
+    <string name="drive_overview">Backup status</string>
+    <string name="drive_never_backed_up">No successful backup recorded on this device</string>
+    <string name="drive_restore_section">Choose a source</string>
+    <string name="drive_restore_description">Restore replaces Postbox data. Android system SMS storage is not changed.</string>
+    <string name="drive_account_section">Google account and privacy</string>
+    <string name="drive_back_to_overview">Back to backup</string>
+    <string name="drive_open_restore">Restore from backup</string>
+    <string name="drive_open_account">Manage Google account</string>
+    <string name="drive_open_restore_busy">Restore in progress — view status</string>
+    <string name="drive_open_restore_result">View restore status</string>
+    <string name="drive_open_account_busy">Checking account — view status</string>
+    <string name="drive_open_account_result">View account status</string>
+    <string name="drive_restore_page_title">Restore messages</string>
+    <string name="drive_restore_page_description">Choose a backup to review before making any changes.</string>
+    <string name="drive_account_page_title">Google account</string>
+    <string name="drive_account_page_description">Manage the account used for Drive backup.</string>
+    <string name="drive_current_account">Selected account: %1$s</string>
+    <string name="drive_change_account">Choose another Google account</string>
+    <string name="drive_change_account_note">Each account has its own backup. Personal-mode projects allow only their creator’s Google account. Changing accounts turns automatic backup off.</string>
+    <string name="drive_restore_result_title">Restore complete</string>
+    <string name="drive_restore_result_details">Messages restored to Postbox: %1$d\nSettings applied: %2$d\nItems skipped: %3$d\nUnknown values replaced with defaults: %4$d\n\nMessages were not written to Android system SMS storage. A previous-data recovery copy is available on this device if one was saved.</string>
+    <string name="drive_schedule_daily_active">Daily backup is selected. Android decides when to run it.</string>
+    <string name="drive_schedule_weekly_active">Weekly backup is selected. Android decides when to run it.</string>
+    <string name="drive_schedule_off_active">Automatic backup is off. You can still back up manually.</string>
+    <string name="drive_recovery_restore_message">Device recovery copy date: %2$s. It contains %1$d messages. Restoring replaces current Postbox data and applies the saved settings. Messages are not written to Android system SMS storage. The existing device recovery copy will be retained.</string>
+    <string name="drive_manual_backup_failed">Backup could not complete. Check your connection and try again.</string>
+    <string name="drive_connect_first">Connect your Google account to get started.</string>
+    <string name="drive_notification_channel">Drive backup progress</string>
+    <string name="drive_alert_channel">Drive backup alerts</string>
+    <string name="drive_alert_title">Automatic backup needs attention</string>
+    <string name="drive_alert_message">Postbox could not complete the scheduled backup. Open the app to check its status.</string>
+    <string name="drive_notification_title">Postbox backup</string>
+    <string name="drive_notifications_disabled">Backup can still run, but progress or failure alerts may not appear because notifications or a backup notification category are off.</string>
+    <string name="drive_b_schedule">Schedule</string>
+    <string name="drive_b_schedule_intro">Choose how often to back up your messages.</string>
+    <string name="drive_b_save">Save</string>
+    <string name="drive_b_restore">Restore from Drive</string>
+    <string name="drive_b_find_backup">Find and review your backup</string>
+    <string name="drive_b_last_details">View last restore details</string>
+    <string name="drive_b_recovery">Recovery copy on phone</string>
+    <string name="drive_b_recovery_ready">Review the safety copy</string>
+    <string name="drive_b_recovery_none">No safety copy available</string>
+    <string name="drive_b_restore_copy">Restore safety copy</string>
+    <string name="drive_b_account">Google account</string>
 </resources>
+
+
+

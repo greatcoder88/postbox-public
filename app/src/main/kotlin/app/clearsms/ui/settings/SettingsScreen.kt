@@ -1179,6 +1179,7 @@ private fun settingsRowEntries(
     onSystemNotificationSettings: () -> Unit,
     onDirectCall: (Boolean) -> Unit,
 ): List<SettingsRowEntry> {
+    val context = androidx.compose.ui.platform.LocalContext.current
     // Both helpers forward the surface's leading icon, so a direct-entry
     // row (Default screen, Manage rules, Signature) shows its section icon
     // on the root screen and stays plain in the search results.
@@ -1736,6 +1737,12 @@ private fun settingsRowEntries(
                     }
                 }
 
+                SettingsItem.DRIVE_BACKUP -> {
+                    row(section, title, stringResource(R.string.drive_backup_summary)) {
+                        context.startActivity(Intent(context, app.clearsms.ui.settings.DriveBackupActivity::class.java))
+                    }
+                }
+
                 SettingsItem.BACKUP_NOW -> {
                     row(section, title, stringResource(R.string.settings_backup_now_summary), onBackupNow)
                 }
@@ -1848,7 +1855,7 @@ private fun settingsRowEntries(
                 }
 
                 SettingsItem.PRIVACY_POLICY -> {
-                    row(section, title, stringResource(R.string.settings_privacy_policy_summary), onPrivacyPolicy)
+                    row(section, title, stringResource(R.string.drive_privacy_summary), onPrivacyPolicy)
                 }
 
                 SettingsItem.LICENSES -> {

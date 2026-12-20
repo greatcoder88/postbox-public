@@ -201,6 +201,7 @@ enum class SettingsItem(
     ALERTS_PILL_ORDER(SettingsSection.ALERTS, R.string.settings_pill_order),
     ALERTS_VISIBLE_PILLS(SettingsSection.ALERTS, R.string.settings_inbox_visible_pills),
     DEFAULT_SCREEN(SettingsSection.STARTUP, R.string.settings_default_screen),
+    DRIVE_BACKUP(SettingsSection.BACKUP, R.string.drive_backup_title),
     BACKUP_NOW(SettingsSection.BACKUP, R.string.settings_backup_now),
     RESTORE(SettingsSection.BACKUP, R.string.settings_restore),
     BACKUP_SETTINGS(SettingsSection.BACKUP, R.string.settings_backup_settings),

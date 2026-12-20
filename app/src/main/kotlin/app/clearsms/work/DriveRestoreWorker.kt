@@ -1,0 +1,114 @@
+package app.clearsms.work
+
+import android.content.Context
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import app.clearsms.data.backup.drive.DriveBackupService
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** A restore is staged privately before this worker is enqueued. */
+@HiltWorker
+class DriveRestoreWorker @AssistedInject constructor(
+    @Assisted private val context: Context,
+    @Assisted params: WorkerParameters,
+    private val backup: DriveBackupService,
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val safety = context.getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, Context.MODE_PRIVATE)
+        try {
+            setProgress(workDataOf(KEY_STAGE to "restoring"))
+            try {
+                setForeground(DriveBackupNotifications.create(context, id, "restoring"))
+            } catch (e: CancellationException) { throw e }
+              catch (_: IllegalStateException) { }
+              catch (_: SecurityException) { }
+            return withContext(Dispatchers.IO) {
+                if (safety.getString("completed_id", null) == id.toString()) {
+                    clearRecoveryWarning()
+                    runCatching { DriveBackupNotifications.showRestoreResult(context, true) }
+                    return@withContext Result.success(workDataOf(
+                        KEY_MESSAGES to safety.getInt(KEY_MESSAGES, 0),
+                        KEY_SETTINGS to safety.getInt(KEY_SETTINGS, 0),
+                        KEY_SKIPPED to safety.getInt(KEY_SKIPPED, 0),
+                        KEY_DEFAULTED to safety.getInt(KEY_DEFAULTED, 0),
+                    ))
+                }
+                val preview = backup.readPendingRestore(id)
+                val unfinished = safety.getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
+                if (unfinished && safety.getString("unfinished_id", null) == id.toString()) {
+                    // Do not reapply after an interruption: messages may have arrived meanwhile.
+                    throw IOException("Interrupted restore requires review")
+                }
+                val requestedRecovery = inputData.getBoolean(KEY_PRESERVE_RECOVERY, false)
+                if (unfinished && !requestedRecovery) throw IOException("Recover the interrupted restore before starting another")
+                val preserve = unfinished || requestedRecovery
+                val outcome = backup.restore(preview, preserveRecovery = preserve, afterImport = { finished ->
+                    if (!safety.edit().putBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
+                        .remove("unfinished_id")
+                        .putString("completed_id", id.toString())
+                        .putLong(KEY_COMPLETED_AT, System.currentTimeMillis())
+                        .putBoolean(KEY_COMPLETED_FROM_RECOVERY, requestedRecovery)
+                        .putInt(KEY_MESSAGES, finished.messages.messages)
+                        .putInt(KEY_SETTINGS, finished.settings.applied)
+                        .putInt(KEY_SKIPPED, finished.messages.skippedRows + finished.settings.skipped)
+                        .putInt(KEY_DEFAULTED, finished.messages.defaultedValues)
+                        .commit()) {
+                        // A failed commit can still change the in-memory preference values.
+                        // Re-arm the guard before releasing the restore lock.
+                        safety.edit().putBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, true)
+                            .putString("unfinished_id", id.toString()).remove("completed_id").commit()
+                        throw IOException("Could not record restore completion")
+                    }
+                }, beforeImport = {
+                    if (!safety.edit().putBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, true).putString("unfinished_id", id.toString()).remove("completed_id").commit()) {
+                        throw IOException("Could not record restore recovery state")
+                    }
+                })
+                val skipped = outcome.messages.skippedRows + outcome.settings.skipped
+                clearRecoveryWarning()
+                runCatching { DriveBackupNotifications.showRestoreResult(context, true) }
+                Result.success(workDataOf(
+                    KEY_MESSAGES to outcome.messages.messages,
+                    KEY_SETTINGS to outcome.settings.applied,
+                    KEY_SKIPPED to skipped,
+                    KEY_DEFAULTED to outcome.messages.defaultedValues,
+                ))
+            }
+        } catch (e: CancellationException) {
+            // WorkManager can restart this worker. Keep staged input and the original recovery copy.
+            throw e
+        } catch (_: Exception) {
+            val recoveryRequired = safety.getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
+            runCatching { DriveBackupNotifications.showRestoreResult(context, false) }
+            return Result.failure(workDataOf(KEY_RECOVERY_REQUIRED to recoveryRequired))
+        }
+    }
+
+    private fun clearRecoveryWarning() {
+        val prefs = context.getSharedPreferences(DriveBackupWorker.PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(DriveBackupWorker.KEY_LAST_ERROR, "") == "restore_recovery") {
+            prefs.edit().remove(DriveBackupWorker.KEY_LAST_ERROR).apply()
+        }
+    }
+
+    companion object {
+        const val WORK_NAME = "drive_restore_manual"
+        const val KEY_PRESERVE_RECOVERY = "preserve_recovery"
+        const val KEY_STAGE = "stage"
+        const val KEY_MESSAGES = "messages"
+        const val KEY_SETTINGS = "settings"
+        const val KEY_SKIPPED = "skipped"
+        const val KEY_DEFAULTED = "defaulted"
+        const val KEY_RECOVERY_REQUIRED = "recovery_required"
+        const val KEY_COMPLETED_AT = "completed_at"
+        const val KEY_COMPLETED_FROM_RECOVERY = "completed_from_recovery"
+    }
+}
+

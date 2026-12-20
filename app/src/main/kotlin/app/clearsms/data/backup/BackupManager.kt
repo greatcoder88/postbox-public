@@ -101,6 +101,25 @@ class BackupManager(
      * @throws IllegalArgumentException when the stream is not a valid backup
      * or was created by a newer app version.
      */
+    /** Checks a database backup without modifying the database. */
+    @OptIn(ExperimentalSerializationApi::class)
+    fun validateFrom(input: InputStream): Int {
+        val document = try {
+            json.decodeFromStream(BackupDocument.serializer(), input)
+        } catch (e: Exception) {
+            throw IllegalArgumentException("Not a valid backup file", e)
+        }
+        require(document.formatVersion in 1..BackupDocument.FORMAT_VERSION) { "Unsupported backup format" }
+        val issues = RestoreIssues()
+        document.messages.forEach { it.toEntity(issues) }
+        document.accounts.forEach { it.toEntity(issues) }
+        document.transactions.forEach { it.toEntityOrNull(issues) }
+        document.rules.filter { it.source == RuleSources.USER }.forEach { it.toUserEntity() }
+        document.reminders.forEach { it.toEntity(issues) }
+        document.pins.forEach { it.toEntity() }
+        return document.messages.size
+    }
+
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun importFrom(input: InputStream): RestoreResult {
         val document =

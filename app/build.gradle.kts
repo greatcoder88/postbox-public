@@ -30,7 +30,7 @@ android {
         applicationId = "app.clearsms"
         minSdk = 23
         targetSdk = 35
-        versionCode = 76
+        versionCode = 78
         versionName = "0.26.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -48,6 +48,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // A stable key is needed for Google OAuth during private device tests.
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+        }
         release {
             // Signed only when all four SIGNING_* environment variables are set
             // (see the top of this file); otherwise the release APK is unsigned.
@@ -149,6 +153,7 @@ android {
                 // UnsatisfiedLinkError); RobolectricSandboxConventionTest
                 // enforces that no test splits the sandbox.
                 test.systemProperty("robolectric.graphicsMode", "NATIVE")
+                test.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
                 // CI-repro mode: `./gradlew -PciRepro testDebugUnitTest` caps
                 // the TEST JVM (not the daemon) at 2 visible cores, matching
                 // the 2-vCPU GitHub runners. Runtime.availableProcessors()
@@ -310,6 +315,9 @@ ksp {
 // can detect tampered dependencies. Tracked as a follow-up; see README.
 
 dependencies {
+    // Google Identity is used only when the user opts in to Drive backup.
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
+
     // Core AndroidX + lifecycle
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

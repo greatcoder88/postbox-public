@@ -9,6 +9,11 @@ local.properties
 # Signing keystores must never be committed
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.clearsms-drive-signing/
 
 # IDE
 .idea/

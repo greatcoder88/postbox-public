@@ -208,7 +208,7 @@
     <string name="rules_import">Regeln importieren</string>
     <string name="rules_export">Regeln exportieren</string>
     <string name="rules_share">Regeln mit Entwickler teilen</string>
-    <string name="rules_share_subject">Regelbeitrag für Clear SMS</string>
+    <string name="rules_share_subject">Regelbeitrag für Postbox</string>
     <string name="rules_import_success">Regeln importiert</string>
     <string name="rules_import_failed">Diese Datei ist kein gültiges Regeldokument</string>
     <string name="rule_wizard_title">Regel erstellen</string>
@@ -225,14 +225,14 @@
     <string name="rule_wizard_test_match">Treffer → %1$s %2$s</string>
     <string name="rule_wizard_test_no_match">Kein Treffer</string>
     <string name="rule_wizard_test_invalid">Ungültiges Muster: %1$s</string>
-    <string name="onboarding_welcome_title">Willkommen bei Clear SMS</string>
+    <string name="onboarding_welcome_title">Willkommen bei Postbox</string>
     <string name="onboarding_welcome_body">Ihr Posteingang, aufgeräumt. Nachrichten werden kategorisiert, Transaktionen erfasst und OTPs hervorgehoben - vollständig auf diesem Gerät. Keine Server, keine Werbung, kein Tracking.</string>
     <string name="onboarding_get_started">Los geht\'s</string>
     <string name="onboarding_permissions_title">Berechtigungen</string>
-    <string name="onboarding_permissions_body">Clear SMS benötigt SMS-Zugriff, um Ihre Nachrichten zu ordnen, und Kontakte-Zugriff, um bekannte Personen zu erkennen. Nichts verlässt jemals Ihr Telefon.</string>
+    <string name="onboarding_permissions_body">Postbox benötigt SMS-Zugriff, um Ihre Nachrichten zu ordnen, und Kontakte-Zugriff, um bekannte Personen zu erkennen.</string>
     <string name="onboarding_grant_permissions">Berechtigungen erteilen</string>
-    <string name="onboarding_default_sms_title">Clear SMS zur SMS-App machen</string>
-    <string name="onboarding_default_sms_body">Um Nachrichten zu empfangen und zu senden, muss Clear SMS Ihre Standard-SMS-App sein. Sie können jederzeit zurückwechseln.</string>
+    <string name="onboarding_default_sms_title">Postbox zur SMS-App machen</string>
+    <string name="onboarding_default_sms_body">Um Nachrichten zu empfangen und zu senden, muss Postbox Ihre Standard-SMS-App sein. Sie können jederzeit zurückwechseln.</string>
     <string name="onboarding_set_default">Als Standard festlegen</string>
     <string name="onboarding_sync_title">Posteingang wird geordnet</string>
     <string name="onboarding_sync_body">Ihre vorhandenen Nachrichten werden importiert und kategorisiert. Dies läuft im Hintergrund weiter.</string>
@@ -399,7 +399,7 @@
     <string name="settings_transaction_notifications">Transaktionsbenachrichtigungen</string>
     <string name="settings_transaction_notifications_summary">Ausgelesenen Betrag statt der Rohnachricht anzeigen</string>
     <string name="settings_system_notifications">Benachrichtigungen anpassen</string>
-    <string name="settings_system_notifications_summary">Öffnet die Android-Einstellungen für Clear SMS - Ton, Vibration und Wichtigkeit jeder Kategorie finden Sie dort</string>
+    <string name="settings_system_notifications_summary">Öffnet die Android-Einstellungen für Postbox - Ton, Vibration und Wichtigkeit jeder Kategorie finden Sie dort</string>
     <string name="settings_system_notifications_no_handler">Dieses Gerät hat keinen Bildschirm für Benachrichtigungseinstellungen</string>
     <string name="settings_swipe_right">Aktion bei Wischen nach rechts</string>
     <string name="settings_swipe_left">Aktion bei Wischen nach links</string>
@@ -521,11 +521,13 @@
     <string name="settings_search_close">Suche schließen</string>
     <string name="settings_search_empty">Keine Einstellungen passen zu \u201E%1$s\u201C</string>
     <string name="privacy_ondevice_title">Alle Verarbeitung findet auf Ihrem Gerät statt</string>
-    <string name="privacy_ondevice_body">Kategorisierung, OTP-Erkennung und Transaktionsauswertung laufen vollständig auf diesem Telefon. Clear SMS hat keine Server und führt zur Laufzeit keine Netzwerkzugriffe aus. Ihre Nachrichten werden nie hochgeladen, geteilt oder anderswo analysiert.</string>
+    <string name="privacy_ondevice_body">Kategorisierung, OTP-Erkennung und Transaktionsauswertung laufen vollständig auf diesem Telefon.</string>
     <string name="privacy_no_network_title">Keine Analysen, kein Tracking, keine Werbung</string>
-    <string name="privacy_no_network_body">Die App enthält keine Analyse-SDKs, keine Absturzmelder, die Daten übertragen, keine Werbe-Frameworks und keine proprietären Dienste.</string>
+
+    <string name="privacy_no_network_body">Die App enthält keine Werbe- oder Analyse-SDKs. Die optionale Google-Drive-Sicherung nutzt Google-Dienste.</string>
     <string name="privacy_backups_title">Backups gehören Ihnen</string>
-    <string name="privacy_backups_body">Backups sind einfache lokale Dateien, gespeichert an einem Ort Ihrer Wahl. Sie werden nie automatisch irgendwohin gesendet.</string>
+    <string name="privacy_backups_body">Lokale Sicherungen werden am gewählten Ort gespeichert. Die optionale Google-Drive-Sicherung kann manuell oder nach dem gewählten Zeitplan ausgeführt werden.</string>
+
     <string name="privacy_rules_title">Transparente Regeln</string>
     <string name="privacy_rules_body">Jede Kategorisierungsregel ist lesbares JSON, das Sie einsehen, bearbeiten, exportieren und an die Community zurückgeben können. Regeln mit dem Entwickler zu teilen ist immer eine ausdrückliche Aktion über Ihre E-Mail-App.</string>
     <string name="licenses_app">Apache License 2.0 - frei und Open Source.</string>
@@ -634,7 +636,7 @@
         <item quantity="one">%1$s, %2$d Erinnerung</item>
         <item quantity="other">%1$s, %2$d Erinnerungen</item>
     </plurals>
-    <string name="inbox_default_sms_banner">Clear SMS ist nicht Ihre Standard-SMS-App - neue Nachrichten kommen hier nicht an</string>
+    <string name="inbox_default_sms_banner">Postbox ist nicht Ihre Standard-SMS-App - neue Nachrichten kommen hier nicht an</string>
     <string name="inbox_default_sms_dismiss">Schließen</string>
     <string name="rule_wizard_title_edit">Regel bearbeiten</string>
     <string name="rule_detail_id">Regel-ID</string>
@@ -667,7 +669,7 @@
     <string name="bin_delete_forever">Endgültig löschen</string>
     <string name="bin_empty_bin">Papierkorb leeren</string>
     <string name="bin_restored">Nachricht wiederhergestellt</string>
-    <string name="bin_restored_app_only">Nur in Clear SMS wiederhergestellt - konnte nicht in den SMS-Speicher des Systems zurückgeschrieben werden</string>
+    <string name="bin_restored_app_only">Nur in Postbox wiederhergestellt - konnte nicht in den SMS-Speicher des Systems zurückgeschrieben werden</string>
     <string name="bin_delete_forever_title">Endgültig löschen?</string>
     <string name="bin_delete_forever_message">Diese Nachricht wird endgültig entfernt. Das kann nicht rückgängig gemacht werden.</string>
     <string name="bin_empty_confirm_title">Papierkorb leeren?</string>

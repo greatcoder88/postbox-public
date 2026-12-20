@@ -306,6 +306,19 @@ class SettingsBackupManager(
      * backup (corrupt JSON, missing marker, or a database backup file), or
      * its rules section is not a valid rules document.
      */
+    /** Parses and checks the settings and rules without changing local data. */
+    @OptIn(ExperimentalSerializationApi::class)
+    fun validateFrom(input: InputStream) {
+        val document = try {
+            json.decodeFromStream(JsonObject.serializer(), input)
+        } catch (e: Exception) {
+            throw IllegalArgumentException("Not a valid settings backup file", e)
+        }
+        val type = (document["type"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        require(type == DOCUMENT_TYPE && document["settings"] is JsonObject) { "Not a settings backup file" }
+        parseRulesSection(document["rules"])
+    }
+
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun importFrom(input: InputStream): SettingsRestoreResult {
         val document =

@@ -6,8 +6,8 @@
      (NoTranslateStringsConventionTest) fails the build if a string here
      lacks the flag, or if a url_* string lands in any other file. -->
 <resources>
-    <!-- "Clear SMS" is the product name; it is the same in every language. -->
-    <string name="app_name" translatable="false">Clear SMS</string>
+    <!-- The product name is the same in every language. -->
+    <string name="app_name" translatable="false">Postbox</string>
 
     <!-- Links opened from Settings → About / Support. -->
     <string name="url_source_code" translatable="false">https://github.com/itsluminous/ClearSMS</string>

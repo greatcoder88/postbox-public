@@ -8,6 +8,9 @@
         android:required="true" />
 
     <!-- Permissions required by a default SMS app (REQUIREMENTS §1.2) -->
+    <!-- Optional Google Drive backup communicates only after user consent. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.WRITE_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
@@ -21,6 +24,7 @@
     <!-- Required by WorkManager: the expedited InitialSyncWorker runs as a
          foreground service on API < 31 (see getForegroundInfo). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Optional: exact alarms for bill payment reminders -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Opt-in "Direct call" (Settings → Messages, default OFF): lets the
@@ -74,6 +78,12 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.ClearSms">
+
+        <activity android:name=".ui.settings.DriveBackupActivity" android:exported="false" />
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
         <!-- Default SMS app requirement #1: an activity handling SEND/SENDTO
              for sms/smsto/mms/mmsto schemes. -->

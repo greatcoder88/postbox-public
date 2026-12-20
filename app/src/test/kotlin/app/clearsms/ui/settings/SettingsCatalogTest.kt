@@ -218,6 +218,7 @@ class SettingsCatalogTest {
         assertThat(bySection["Startup"]).containsExactly("Default screen")
         assertThat(bySection["Backup & restore"])
             .containsExactly(
+                "Google Drive backup",
                 "Back up messages",
                 "Restore messages",
                 "Back up settings",
@@ -301,6 +302,7 @@ class SettingsCatalogTest {
             )
         val newRows =
             listOf(
+                "Google Drive backup",
                 "Default Finance filter",
                 "Source code",
                 "Paypal",

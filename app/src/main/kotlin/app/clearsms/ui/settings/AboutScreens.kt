@@ -74,9 +74,9 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
         onBack = onBack,
         paragraphs =
             listOf(
-                stringResource(R.string.privacy_ondevice_title) to stringResource(R.string.privacy_ondevice_body),
-                stringResource(R.string.privacy_no_network_title) to stringResource(R.string.privacy_no_network_body),
-                stringResource(R.string.privacy_backups_title) to stringResource(R.string.privacy_backups_body),
+                stringResource(R.string.privacy_ondevice_title) to stringResource(R.string.drive_privacy_processing),
+                stringResource(R.string.privacy_no_network_title) to stringResource(R.string.drive_privacy_network),
+                stringResource(R.string.privacy_backups_title) to stringResource(R.string.drive_privacy_backups),
                 stringResource(R.string.privacy_rules_title) to stringResource(R.string.privacy_rules_body),
             ),
     )
@@ -109,6 +109,7 @@ fun PermissionsInfoScreen(onBack: () -> Unit) {
         onBack = onBack,
         paragraphs =
             listOf(
+                "INTERNET / ACCESS_NETWORK_STATE" to stringResource(R.string.drive_permissions_network),
                 "READ_SMS / RECEIVE_SMS" to stringResource(R.string.perm_sms_body),
                 "SEND_SMS" to stringResource(R.string.perm_send_body),
                 "READ_CONTACTS" to stringResource(R.string.perm_contacts_body),
