@@ -591,9 +591,10 @@ class DriveBackupActivity : ComponentActivity() {
     }
 
     private fun restorePendingAuthorization(state: Bundle?) {
-        val action = state?.getString("drive_pending_action") ?: return
-        val phase = state.getString("drive_waiting_for")
-        pendingScheduleDays = state.getLong("drive_pending_schedule", 0L)
+        val saved = state ?: return
+        val action = saved.getString("drive_pending_action") ?: return
+        val phase = saved.getString("drive_waiting_for")
+        pendingScheduleDays = saved.getLong("drive_pending_schedule", 0L)
         if (phase != "picker" && phase != "consent") {
             // There is no external result to recover. Let the user retry explicitly.
             val message = getString(R.string.drive_auth_interrupted)
@@ -607,10 +608,10 @@ class DriveBackupActivity : ComponentActivity() {
         }
         pendingAction = action
         waitingFor = phase
-        requestedAccountEmail = state.getString("drive_requested_email")
-        preserveConnectionOnFailure = state.getBoolean("drive_preserve_connection", false)
-        accountFeedbackActive = state.getBoolean("drive_account_feedback", false)
-        accountFeedbackSwitch = state.getBoolean("drive_account_switch", false)
+        requestedAccountEmail = saved.getString("drive_requested_email")
+        preserveConnectionOnFailure = saved.getBoolean("drive_preserve_connection", false)
+        accountFeedbackActive = saved.getBoolean("drive_account_feedback", false)
+        accountFeedbackSwitch = saved.getBoolean("drive_account_switch", false)
         restoreAuthPending = action == "preview"
         scheduleAuthPending = action == "schedule"
         busy = true
@@ -870,6 +871,7 @@ class DriveBackupActivity : ComponentActivity() {
         error is DriveBackupService.NoBackupException -> R.string.drive_no_backup_found
         error is DriveBackupService.NoRecoveryException -> R.string.drive_recovery_missing
         error is DriveBackupService.InvalidBackupException || error is IllegalArgumentException -> R.string.drive_backup_invalid
+        error is DriveAuthorization.NeedsConsentException -> R.string.drive_backup_signin_needed
         error is java.net.UnknownHostException || error is java.net.SocketTimeoutException || error is java.net.ConnectException -> R.string.drive_network_error
         error is DriveHttpTransport.DriveHttpException && (error.status == 401 || error.status == 403) -> R.string.drive_backup_signin_needed
         recovery -> R.string.drive_recovery_unreadable

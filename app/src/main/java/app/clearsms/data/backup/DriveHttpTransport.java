@@ -78,18 +78,26 @@ public final class DriveHttpTransport {
 
     /** Downloads a bounded binary backup; archive integrity must be checked before restoration. */
     public byte[] download(String token, String fileId, int maxBytes) throws IOException {
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            download(token, fileId, maxBytes, out);
+            return out.toByteArray();
+        }
+    }
+
+    /** Downloads into a caller-owned stream while enforcing the same size limit. */
+    public void download(String token, String fileId, int maxBytes, OutputStream out) throws IOException {
         if (fileId == null || !fileId.matches("[A-Za-z0-9_-]+") || maxBytes <= 0) throw new IOException("Invalid download");
         HttpURLConnection conn = open(apiBase + "/files/" + fileId + "?alt=media", token);
         try {
             conn.setRequestMethod("GET"); int status = conn.getResponseCode();
             if (status < 200 || status >= 300) throw new DriveHttpException(status);
-            try (InputStream in = conn.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[8192]; int n;
+            try (InputStream in = conn.getInputStream()) {
+                byte[] buffer = new byte[8192]; int n; long count = 0;
                 while ((n = in.read(buffer)) != -1) {
-                    if (out.size() > maxBytes - n) throw new IOException("Backup too large");
+                    count += n;
+                    if (count > maxBytes) throw new IOException("Backup too large");
                     out.write(buffer, 0, n);
                 }
-                return out.toByteArray();
             }
         } finally { conn.disconnect(); }
     }

@@ -58,14 +58,19 @@ class DriveBackupService @Inject constructor(
         val transport = DriveHttpTransport()
         val latest = DriveJsonStore(transport, token).list().maxByOrNull { it.createdAtMs }
             ?: throw NoBackupException()
-        val archive = transport.download(token, latest.id, 256 * 1024 * 1024)
-        if (latest.size != archive.size.toLong() || !latest.sha256.equals(DriveBackupCoordinator.sha256(archive), ignoreCase = true)) {
-            throw InvalidBackupException()
+        val archive = File.createTempFile("drive-preview-", ".zip", context.cacheDir)
+        try {
+            archive.outputStream().buffered().use { transport.download(token, latest.id, 256 * 1024 * 1024, it) }
+            if (latest.size != archive.length() || !latest.sha256.equals(DriveBackupCoordinator.sha256(archive), ignoreCase = true)) {
+                throw InvalidBackupException()
+            }
+            val contents = archive.inputStream().buffered().use { DriveBackupArchive.read(it) }
+            val count = backupManager.validateFrom(contents.messages.inputStream())
+            settingsBackupManager.validateFrom(contents.settings.inputStream())
+            return Preview(count, latest.createdAtMs, contents.messages, contents.settings)
+        } finally {
+            archive.delete()
         }
-        val contents = DriveBackupArchive.read(archive.inputStream())
-        val count = backupManager.validateFrom(contents.messages.inputStream())
-        settingsBackupManager.validateFrom(contents.settings.inputStream())
-        return Preview(count, latest.createdAtMs, contents.messages, contents.settings)
     }
 
     fun hasRecovery(): Boolean = File(context.filesDir, "pre-drive-restore.zip").exists()
