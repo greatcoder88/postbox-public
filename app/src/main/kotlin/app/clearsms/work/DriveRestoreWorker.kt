@@ -31,6 +31,9 @@ class DriveRestoreWorker @AssistedInject constructor(
               catch (_: SecurityException) { }
             return withContext(Dispatchers.IO) {
                 if (safety.getString("completed_id", null) == id.toString()) {
+                    // Completion was durably recorded on an earlier run. A process death
+                    // may have happened before that run could remove its staged input.
+                    backup.deletePendingRestore(id)
                     clearRecoveryWarning()
                     runCatching { DriveBackupNotifications.showRestoreResult(context, true) }
                     return@withContext Result.success(workDataOf(
@@ -72,6 +75,8 @@ class DriveRestoreWorker @AssistedInject constructor(
                     }
                 })
                 val skipped = outcome.messages.skippedRows + outcome.settings.skipped
+                // The completion marker is committed by afterImport before we get here.
+                backup.deletePendingRestore(id)
                 clearRecoveryWarning()
                 runCatching { DriveBackupNotifications.showRestoreResult(context, true) }
                 Result.success(workDataOf(
@@ -86,6 +91,8 @@ class DriveRestoreWorker @AssistedInject constructor(
             throw e
         } catch (_: Exception) {
             val recoveryRequired = safety.getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
+            // This worker returns terminal failure; the separate recovery copy is retained.
+            backup.deletePendingRestore(id)
             runCatching { DriveBackupNotifications.showRestoreResult(context, false) }
             return Result.failure(workDataOf(KEY_RECOVERY_REQUIRED to recoveryRequired))
         }

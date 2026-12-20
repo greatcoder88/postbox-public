@@ -3,6 +3,8 @@ package app.clearsms.data.backup;
 import org.junit.Test;
 import static org.junit.Assert.*;
 import java.io.IOException;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
@@ -15,6 +17,10 @@ public class DriveBackupCoordinatorTest {
         public DriveBackupCoordinator.RemoteFile upload(byte[] data) throws IOException {
             if (uploadFails) throw new IOException("upload interrupted");
             return candidate = new DriveBackupCoordinator.RemoteFile("candidate", corrupt ? "bad" : DriveBackupCoordinator.sha256(data), data.length, 200);
+        }
+        public DriveBackupCoordinator.RemoteFile upload(File data) throws IOException {
+            if (uploadFails) throw new IOException("upload interrupted");
+            return candidate = new DriveBackupCoordinator.RemoteFile("candidate", corrupt ? "bad" : DriveBackupCoordinator.sha256(data), data.length(), 200);
         }
         public List<DriveBackupCoordinator.RemoteFile> list() throws IOException {
             if (listFails) throw new IOException("offline");
@@ -64,6 +70,19 @@ public class DriveBackupCoordinatorTest {
         FakeStore store = new FakeStore(); store.listMismatch = true;
         try { new DriveBackupCoordinator(store).publish(BACKUP); fail("changed candidate accepted"); }
         catch (IOException expected) { assertTrue(store.deleted.isEmpty()); }
+    }
+
+    @Test public void fileUploadConfirmsIntegrityBeforeDeletingOldBackup() throws Exception {
+        File archive = File.createTempFile("drive-upload", ".zip");
+        try {
+            try (FileOutputStream out = new FileOutputStream(archive)) { out.write(BACKUP); }
+            FakeStore ok = new FakeStore();
+            new DriveBackupCoordinator(ok).publish(archive);
+            assertEquals(Collections.singletonList("old"), ok.deleted);
+            FakeStore bad = new FakeStore(); bad.corrupt = true;
+            try { new DriveBackupCoordinator(bad).publish(archive); fail("bad checksum accepted"); }
+            catch (IOException expected) { assertTrue(bad.deleted.isEmpty()); }
+        } finally { archive.delete(); }
     }
 
 }

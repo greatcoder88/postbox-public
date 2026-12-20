@@ -171,10 +171,14 @@ class DriveBackupActivity : ComponentActivity() {
     private var afterAccountChoice: (() -> Unit)? = null
     private var preserveConnectionOnFailure = false
     private var requestedAccountEmail: String? = null
+    private var pendingAction: String? = null
+    private var pendingScheduleDays = 0L
+    private var waitingFor: String? = null
 
     private val accountPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val next = afterAccountChoice
         afterAccountChoice = null
+        waitingFor = null
         busy = false
         val email = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
         if (result.resultCode == Activity.RESULT_OK && !email.isNullOrBlank() && next != null) {
@@ -190,9 +194,11 @@ class DriveBackupActivity : ComponentActivity() {
             scheduleAuthPending = false
             scheduleStatus = getString(R.string.drive_check_cancelled)
         }
+        if (result.resultCode != Activity.RESULT_OK || email.isNullOrBlank() || next == null) pendingAction = null
     }
 
     private val authorization = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        waitingFor = null
         try {
             val auth = DriveAuthorization.resultFromIntent(this, result.data)
             acceptAuthorization(auth)
@@ -205,6 +211,7 @@ class DriveBackupActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch(Dispatchers.IO) { backup.pruneFinishedPendingRestores() }
         val prefs = getSharedPreferences(DriveBackupWorker.PREFS, MODE_PRIVATE)
         connected = prefs.getBoolean("connected", false)
         accountEmail = prefs.getString("account_email", "") ?: ""
@@ -217,6 +224,7 @@ class DriveBackupActivity : ComponentActivity() {
             "restore_recovery" -> getString(R.string.drive_restore_blocked_backup)
             else -> getString(R.string.drive_backup_ready)
         }
+        restorePendingAuthorization(savedInstanceState)
         hasRecovery = backup.hasRecovery()
         restoreNeedsRecovery = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE).getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
         if (restoreNeedsRecovery) {
@@ -386,7 +394,11 @@ class DriveBackupActivity : ComponentActivity() {
                                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                                             if (backupRunning || automaticRunning) Text(stringResource(R.string.drive_stage_background), style = MaterialTheme.typography.bodySmall)
                                         }
-                                        Button(onClick = { if (connected) authorize { upload() } else authorize {} }, enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning && !restoreNeedsRecovery, modifier = Modifier.fillMaxWidth()) {
+                                        Button(onClick = {
+                                            val shouldUpload = connected
+                                            pendingAction = if (shouldUpload) "upload" else "connect"
+                                            authorize { if (shouldUpload) upload() }
+                                        }, enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning && !restoreNeedsRecovery, modifier = Modifier.fillMaxWidth()) {
                                             if (connected) {
                                                 Icon(Icons.Outlined.CloudUpload, contentDescription = null)
                                                 Spacer(Modifier.width(10.dp))
@@ -567,6 +579,53 @@ class DriveBackupActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("drive_pending_action", pendingAction)
+        outState.putString("drive_waiting_for", waitingFor)
+        outState.putString("drive_requested_email", requestedAccountEmail)
+        outState.putLong("drive_pending_schedule", pendingScheduleDays)
+        outState.putBoolean("drive_preserve_connection", preserveConnectionOnFailure)
+        outState.putBoolean("drive_account_feedback", accountFeedbackActive)
+        outState.putBoolean("drive_account_switch", accountFeedbackSwitch)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun restorePendingAuthorization(state: Bundle?) {
+        val action = state?.getString("drive_pending_action") ?: return
+        val phase = state.getString("drive_waiting_for")
+        pendingScheduleDays = state.getLong("drive_pending_schedule", 0L)
+        if (phase != "picker" && phase != "consent") {
+            // There is no external result to recover. Let the user retry explicitly.
+            val message = getString(R.string.drive_auth_interrupted)
+            when (action) {
+                "preview" -> restoreStatus = message
+                "schedule" -> scheduleStatus = message
+                "check", "switch" -> { accountFeedback = message; accountFeedbackError = true }
+                else -> status = message
+            }
+            return
+        }
+        pendingAction = action
+        waitingFor = phase
+        requestedAccountEmail = state.getString("drive_requested_email")
+        preserveConnectionOnFailure = state.getBoolean("drive_preserve_connection", false)
+        accountFeedbackActive = state.getBoolean("drive_account_feedback", false)
+        accountFeedbackSwitch = state.getBoolean("drive_account_switch", false)
+        restoreAuthPending = action == "preview"
+        scheduleAuthPending = action == "schedule"
+        busy = true
+        busyLabel = getString(R.string.drive_stage_connecting)
+        val next: () -> Unit = {
+            when (action) {
+                "upload" -> upload()
+                "preview" -> { restoreAuthPending = false; loadPreview() }
+                "schedule" -> { scheduleAuthPending = false; updateSchedule(pendingScheduleDays) }
+                else -> Unit
+            }
+        }
+        if (phase == "picker") afterAccountChoice = next else afterAuth = next
+    }
+
     override fun onResume() {
         super.onResume()
         val appAllowed = NotificationManagerCompat.from(this).areNotificationsEnabled()
@@ -586,6 +645,7 @@ class DriveBackupActivity : ComponentActivity() {
         accountFeedbackError = false
         accountFeedbackActive = true
         accountFeedbackSwitch = false
+        pendingAction = "check"
         authorize { }
     }
 
@@ -595,6 +655,7 @@ class DriveBackupActivity : ComponentActivity() {
         accountFeedbackError = false
         accountFeedbackActive = true
         accountFeedbackSwitch = true
+        pendingAction = "switch"
         chooseAccount { }
     }
 
@@ -604,8 +665,11 @@ class DriveBackupActivity : ComponentActivity() {
         busy = true
         busyLabel = getString(R.string.drive_stage_connecting)
         try {
+            waitingFor = "picker"
             accountPicker.launch(AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), null, null, null, null))
         } catch (e: Exception) {
+            waitingFor = null
+            pendingAction = null
             afterAccountChoice = null
             busy = false
             if (restoreAuthPending) {
@@ -635,14 +699,16 @@ class DriveBackupActivity : ComponentActivity() {
         requestedAccountEmail = email
         preserveConnectionOnFailure = selectedEmail != null && !savedEmail.isNullOrBlank() && selectedEmail != savedEmail
         DriveAuthorization.begin(this, email).addOnSuccessListener { result ->
+            if (isFinishing || isDestroyed) return@addOnSuccessListener
             try {
                 if (result.hasResolution()) {
+                    waitingFor = "consent"
                     authorization.launch(IntentSenderRequest.Builder(result.pendingIntent!!.intentSender).build())
                 } else {
                     acceptAuthorization(result)
                 }
             } catch (e: Exception) { fail(e, "consent") }
-        }.addOnFailureListener { fail(it, "authorization") }
+        }.addOnFailureListener { if (!isFinishing && !isDestroyed) fail(it, "authorization") }
     }
 
     private fun acceptAuthorization(result: AuthorizationResult) {
@@ -654,6 +720,7 @@ class DriveBackupActivity : ComponentActivity() {
                 check(account.email.equals(requestedAccountEmail, ignoreCase = true)) { "Google returned a different account" }
                 val prefs = getSharedPreferences(DriveBackupWorker.PREFS, MODE_PRIVATE)
                 val previous = prefs.getString("account_id", null)
+                val switchedWithSchedule = previous != null && previous != account.id && schedule != 0L
                 if (previous != null && previous != account.id) {
                     updateSchedule(0)
                     prefs.edit().remove(DriveBackupWorker.KEY_LAST_SUCCESS).remove(DriveBackupWorker.KEY_LAST_ERROR).remove(DriveBackupWorker.KEY_LAST_KIND).apply()
@@ -670,11 +737,13 @@ class DriveBackupActivity : ComponentActivity() {
                 if (accountFeedbackActive) {
                     accountFeedbackActive = false
                     accountFeedbackError = false
-                    accountFeedback = getString(if (accountFeedbackSwitch) R.string.drive_switch_success else R.string.drive_check_success, account.email)
+                    accountFeedback = getString(if (switchedWithSchedule) R.string.drive_switch_schedule_off else if (accountFeedbackSwitch) R.string.drive_switch_success else R.string.drive_check_success, account.email)
                     accountFeedbackSwitch = false
                 }
                 val next = afterAuth
                 afterAuth = null
+                pendingAction = null
+                waitingFor = null
                 next?.invoke()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -712,6 +781,8 @@ class DriveBackupActivity : ComponentActivity() {
             accountFeedbackSwitch = false
         }
         afterAuth = null
+        pendingAction = null
+        waitingFor = null
         requestedAccountEmail = null
         if (!preserveConnectionOnFailure) {
             connected = false
@@ -734,6 +805,8 @@ class DriveBackupActivity : ComponentActivity() {
         if (busy || backupRunning || automaticRunning || restoreRunning) return
         scheduleStatus = ""
         scheduleAuthPending = true
+        pendingAction = "schedule"
+        pendingScheduleDays = days
         authorize {
             scheduleAuthPending = false
             updateSchedule(days)
@@ -758,6 +831,7 @@ class DriveBackupActivity : ComponentActivity() {
         if (busy || backupRunning || automaticRunning || restoreRunning || restoreNeedsRecovery) return
         restoreStatus = ""
         restoreAuthPending = true
+        pendingAction = "preview"
         authorize {
             restoreAuthPending = false
             loadPreview()
@@ -772,7 +846,8 @@ class DriveBackupActivity : ComponentActivity() {
         busyLabel = getString(R.string.drive_stage_finding)
         lifecycleScope.launch {
             try { preview = withContext(Dispatchers.IO) { backup.previewLatest(verifiedToken()) } }
-            catch (_: Exception) { restoreStatus = getString(R.string.drive_backup_failed) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { restoreStatus = restoreError(e, recovery = false) }
             finally { busy = false; restoreBusy = false }
         }
     }
@@ -785,10 +860,21 @@ class DriveBackupActivity : ComponentActivity() {
         busyLabel = getString(R.string.drive_stage_checking_recovery)
         lifecycleScope.launch {
             try { preview = withContext(Dispatchers.IO) { backup.previewRecovery() } }
-            catch (_: Exception) { restoreStatus = getString(R.string.drive_backup_failed) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { restoreStatus = restoreError(e, recovery = true) }
             finally { busy = false; restoreBusy = false }
         }
     }
+
+    private fun restoreError(error: Exception, recovery: Boolean): String = getString(when {
+        error is DriveBackupService.NoBackupException -> R.string.drive_no_backup_found
+        error is DriveBackupService.NoRecoveryException -> R.string.drive_recovery_missing
+        error is DriveBackupService.InvalidBackupException || error is IllegalArgumentException -> R.string.drive_backup_invalid
+        error is java.net.UnknownHostException || error is java.net.SocketTimeoutException || error is java.net.ConnectException -> R.string.drive_network_error
+        error is DriveHttpTransport.DriveHttpException && (error.status == 401 || error.status == 403) -> R.string.drive_backup_signin_needed
+        recovery -> R.string.drive_recovery_unreadable
+        else -> R.string.drive_backup_failed
+    })
 
     private fun restore(item: DriveBackupService.Preview, preserveRecovery: Boolean) {
         if (busy || backupRunning || automaticRunning || restoreRunning) return

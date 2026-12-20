@@ -212,7 +212,7 @@
     <string name="rules_import">Importuj reguły</string>
     <string name="rules_export">Eksportuj reguły</string>
     <string name="rules_share">Udostępnij reguły deweloperowi</string>
-    <string name="rules_share_subject">Zgłoszenie reguł Postbox</string>
+    <string name="rules_share_subject">Zgłoszenie reguł PostBox</string>
     <string name="rules_import_success">Reguły zaimportowano</string>
     <string name="rules_import_failed">Ten plik nie jest prawidłowym dokumentem reguł</string>
     <string name="rule_wizard_title">Utwórz regułę</string>
@@ -229,14 +229,14 @@
     <string name="rule_wizard_test_match">Pasuje → %1$s %2$s</string>
     <string name="rule_wizard_test_no_match">Brak dopasowania</string>
     <string name="rule_wizard_test_invalid">Nieprawidłowy wzorzec: %1$s</string>
-    <string name="onboarding_welcome_title">Witaj w Postbox</string>
+    <string name="onboarding_welcome_title">Witaj w PostBox</string>
     <string name="onboarding_welcome_body">Twoja skrzynka odbiorcza, uporządkowana. Wiadomości są kategoryzowane, transakcje śledzone, a kody OTP wyróżniane - wszystko na tym urządzeniu. Bez serwerów, bez reklam, bez śledzenia.</string>
     <string name="onboarding_get_started">Zaczynamy</string>
     <string name="onboarding_permissions_title">Uprawnienia</string>
-    <string name="onboarding_permissions_body">Postbox potrzebuje dostępu do SMS-ów, aby porządkować wiadomości, oraz do kontaktów, aby rozpoznawać znane Ci osoby.</string>
+    <string name="onboarding_permissions_body">PostBox potrzebuje dostępu do SMS-ów, aby porządkować wiadomości, oraz do kontaktów, aby rozpoznawać znane Ci osoby.</string>
     <string name="onboarding_grant_permissions">Przyznaj uprawnienia</string>
-    <string name="onboarding_default_sms_title">Ustaw Postbox jako aplikację SMS</string>
-    <string name="onboarding_default_sms_body">Aby odbierać i wysyłać wiadomości, Postbox musi być domyślną aplikacją SMS. Możesz to zmienić w każdej chwili.</string>
+    <string name="onboarding_default_sms_title">Ustaw PostBox jako aplikację SMS</string>
+    <string name="onboarding_default_sms_body">Aby odbierać i wysyłać wiadomości, PostBox musi być domyślną aplikacją SMS. Możesz to zmienić w każdej chwili.</string>
     <string name="onboarding_set_default">Ustaw jako domyślną</string>
     <string name="onboarding_sync_title">Porządkowanie skrzynki odbiorczej</string>
     <string name="onboarding_sync_body">Importowanie i kategoryzowanie istniejących wiadomości. Trwa to dalej w tle.</string>
@@ -405,7 +405,7 @@
     <string name="settings_transaction_notifications">Powiadomienia o transakcjach</string>
     <string name="settings_transaction_notifications_summary">Pokazuj rozpoznaną kwotę zamiast surowej wiadomości</string>
     <string name="settings_system_notifications">Dostosuj powiadomienia</string>
-    <string name="settings_system_notifications_summary">Otwiera ustawienia Androida dla Postbox - tam są dźwięk, wibracje i ważność każdej kategorii</string>
+    <string name="settings_system_notifications_summary">Otwiera ustawienia Androida dla PostBox - tam są dźwięk, wibracje i ważność każdej kategorii</string>
     <string name="settings_system_notifications_no_handler">To urządzenie nie ma ekranu ustawień powiadomień</string>
     <string name="settings_swipe_right">Przeciągnięcie w prawo</string>
     <string name="settings_swipe_left">Przeciągnięcie w lewo</string>
@@ -646,7 +646,7 @@
         <item quantity="many">%1$s, %2$d przypomnień</item>
         <item quantity="other">%1$s, %2$d przypomnienia</item>
     </plurals>
-    <string name="inbox_default_sms_banner">Postbox nie jest Twoją domyślną aplikacją SMS - nowe wiadomości nie będą tu docierać</string>
+    <string name="inbox_default_sms_banner">PostBox nie jest Twoją domyślną aplikacją SMS - nowe wiadomości nie będą tu docierać</string>
     <string name="inbox_default_sms_dismiss">Odrzuć</string>
     <string name="rule_wizard_title_edit">Edytuj regułę</string>
     <string name="rule_detail_id">ID reguły</string>
@@ -683,7 +683,7 @@
     <string name="bin_delete_forever">Usuń na zawsze</string>
     <string name="bin_empty_bin">Opróżnij kosz</string>
     <string name="bin_restored">Wiadomość przywrócona</string>
-    <string name="bin_restored_app_only">Przywrócono tylko w Postbox - nie udało się zapisać jej z powrotem w systemowej bazie SMS</string>
+    <string name="bin_restored_app_only">Przywrócono tylko w PostBox - nie udało się zapisać jej z powrotem w systemowej bazie SMS</string>
     <string name="bin_delete_forever_title">Usunąć na zawsze?</string>
     <string name="bin_delete_forever_message">Ta wiadomość zostanie trwale usunięta. Tej operacji nie można cofnąć.</string>
     <string name="bin_empty_confirm_title">Opróżnić kosz?</string>

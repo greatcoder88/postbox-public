@@ -212,7 +212,7 @@
     <string name="rules_import">Импортировать правила</string>
     <string name="rules_export">Экспортировать правила</string>
     <string name="rules_share">Поделиться правилами с разработчиком</string>
-    <string name="rules_share_subject">Правила для Postbox</string>
+    <string name="rules_share_subject">Правила для PostBox</string>
     <string name="rules_import_success">Правила импортированы</string>
     <string name="rules_import_failed">Этот файл не является корректным файлом правил</string>
     <string name="rule_wizard_title">Создать правило</string>
@@ -229,14 +229,14 @@
     <string name="rule_wizard_test_match">Совпадает → %1$s %2$s</string>
     <string name="rule_wizard_test_no_match">Нет совпадения</string>
     <string name="rule_wizard_test_invalid">Неверный шаблон: %1$s</string>
-    <string name="onboarding_welcome_title">Добро пожаловать в Postbox</string>
+    <string name="onboarding_welcome_title">Добро пожаловать в PostBox</string>
     <string name="onboarding_welcome_body">Ваши входящие в порядке. Сообщения распределяются по категориям, транзакции отслеживаются, OTP выводятся на видное место - всё только на этом устройстве. Без серверов, рекламы и слежки.</string>
     <string name="onboarding_get_started">Начать</string>
     <string name="onboarding_permissions_title">Разрешения</string>
-    <string name="onboarding_permissions_body">Postbox нужен доступ к SMS, чтобы упорядочить сообщения, и доступ к контактам, чтобы узнавать знакомых вам людей.</string>
+    <string name="onboarding_permissions_body">PostBox нужен доступ к SMS, чтобы упорядочить сообщения, и доступ к контактам, чтобы узнавать знакомых вам людей.</string>
     <string name="onboarding_grant_permissions">Дать разрешения</string>
-    <string name="onboarding_default_sms_title">Сделать Postbox вашим SMS-приложением</string>
-    <string name="onboarding_default_sms_body">Чтобы получать и отправлять сообщения, Postbox должно быть SMS-приложением по умолчанию. Вы можете вернуться к умолчаниям в любой момент.</string>
+    <string name="onboarding_default_sms_title">Сделать PostBox вашим SMS-приложением</string>
+    <string name="onboarding_default_sms_body">Чтобы получать и отправлять сообщения, PostBox должно быть SMS-приложением по умолчанию. Вы можете вернуться к умолчаниям в любой момент.</string>
     <string name="onboarding_set_default">Назначить по умолчанию</string>
     <string name="onboarding_sync_title">Упорядочиваем входящие</string>
     <string name="onboarding_sync_body">Импортируем и сортируем ваши сообщения. Это продолжится в фоне.</string>
@@ -405,7 +405,7 @@
     <string name="settings_transaction_notifications">Уведомления о транзакциях</string>
     <string name="settings_transaction_notifications_summary">Показывать разобранную сумму вместо исходного сообщения</string>
     <string name="settings_system_notifications">Настроить уведомления</string>
-    <string name="settings_system_notifications_summary">Открывает настройки Android для Postbox - звук, вибрация и важность каждой категории задаются там</string>
+    <string name="settings_system_notifications_summary">Открывает настройки Android для PostBox - звук, вибрация и важность каждой категории задаются там</string>
     <string name="settings_system_notifications_no_handler">На этом устройстве нет экрана настроек уведомлений</string>
     <string name="settings_swipe_right">Действие при свайпе вправо</string>
     <string name="settings_swipe_left">Действие при свайпе влево</string>
@@ -646,7 +646,7 @@
         <item quantity="many">%1$s, %2$d напоминаний</item>
         <item quantity="other">%1$s, %2$d напоминания</item>
     </plurals>
-    <string name="inbox_default_sms_banner">Postbox не является SMS-приложением по умолчанию - новые сообщения сюда не придут</string>
+    <string name="inbox_default_sms_banner">PostBox не является SMS-приложением по умолчанию - новые сообщения сюда не придут</string>
     <string name="inbox_default_sms_dismiss">Закрыть</string>
     <string name="rule_wizard_title_edit">Изменить правило</string>
     <string name="rule_detail_id">ID правила</string>
@@ -683,7 +683,7 @@
     <string name="bin_delete_forever">Удалить навсегда</string>
     <string name="bin_empty_bin">Очистить корзину</string>
     <string name="bin_restored">Сообщение восстановлено</string>
-    <string name="bin_restored_app_only">Восстановлено только в Postbox - не удалось записать его обратно в системное хранилище SMS</string>
+    <string name="bin_restored_app_only">Восстановлено только в PostBox - не удалось записать его обратно в системное хранилище SMS</string>
     <string name="bin_delete_forever_title">Удалить навсегда?</string>
     <string name="bin_delete_forever_message">Это сообщение будет удалено без возможности восстановления. Это действие нельзя отменить.</string>
     <string name="bin_empty_confirm_title">Очистить корзину?</string>

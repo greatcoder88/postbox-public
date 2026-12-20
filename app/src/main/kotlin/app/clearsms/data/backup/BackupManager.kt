@@ -10,11 +10,13 @@ import app.clearsms.diagnostics.DiagField.Companion.count
 import app.clearsms.diagnostics.DiagField.Companion.flag
 import app.clearsms.domain.model.Category
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.OutputStreamWriter
 
 /** Outcome of a successful restore, surfaced to the user. */
 data class RestoreResult(
@@ -56,31 +58,56 @@ class BackupManager(
         output: OutputStream,
         otpCutoffMs: Long? = null,
     ) {
-        val messages =
-            database.messageDao().getAll().filter { message ->
-                // Deleted messages never travel: neither rows inside the
-                // transient undo window nor recycle-bin residents belong in
-                // a backup - restoring one must not resurrect deletions.
-                message.deletedAt == null &&
-                    (otpCutoffMs == null || message.category != Category.OTP || message.timestamp >= otpCutoffMs)
+        // Keep a consistent database snapshot while streaming message pages.
+        // Do not close the caller's stream.
+        val writer = OutputStreamWriter(output, Charsets.UTF_8).buffered()
+        var messageCount = 0
+        var transactionCount = 0
+        var ruleCount = 0
+        database.withTransaction {
+            fun <T> array(name: String, values: List<T>, serializer: KSerializer<T>) {
+                writer.write(",\"$name\":[")
+                values.forEachIndexed { index, value ->
+                    if (index != 0) writer.write(",")
+                    writer.write(json.encodeToString(serializer, value))
+                }
+                writer.write("]")
             }
-        val document =
-            BackupDocument(
-                createdAt = System.currentTimeMillis(),
-                messages = messages.map { it.toBackup() },
-                accounts = database.accountDao().getAll().map { it.toBackup() },
-                transactions = database.transactionDao().getAll().map { it.toBackup() },
-                rules = database.ruleDao().getBySource(RuleSources.USER).map { it.toBackup() },
-                reminders = database.reminderDao().getAll().map { it.toBackup() },
-                pins = database.threadPinDao().getAll().map { it.toBackup() },
-            )
-        json.encodeToStream(BackupDocument.serializer(), document, output)
+            writer.write("{\"formatVersion\":${BackupDocument.FORMAT_VERSION},\"createdAt\":${System.currentTimeMillis()},\"messages\":[")
+            var afterId: Long? = null
+            var first = true
+            while (true) {
+                val page = database.messageDao().pageForBackup(afterId, 500)
+                if (page.isEmpty()) break
+                for (message in page) {
+                    // Deleted messages and expired OTPs must never be resurrected.
+                    if (message.deletedAt != null || (otpCutoffMs != null && message.category == Category.OTP && message.timestamp < otpCutoffMs)) continue
+                    if (!first) writer.write(",")
+                    writer.write(json.encodeToString(MessageBackup.serializer(), message.toBackup()))
+                    first = false
+                    messageCount++
+                }
+                afterId = page.last().id
+            }
+            writer.write("]")
+            array("accounts", database.accountDao().getAll().map { it.toBackup() }, AccountBackup.serializer())
+            val transactions = database.transactionDao().getAll().map { it.toBackup() }
+            transactionCount = transactions.size
+            array("transactions", transactions, TransactionBackup.serializer())
+            val rules = database.ruleDao().getBySource(RuleSources.USER).map { it.toBackup() }
+            ruleCount = rules.size
+            array("rules", rules, RuleBackup.serializer())
+            array("reminders", database.reminderDao().getAll().map { it.toBackup() }, ReminderBackup.serializer())
+            array("pins", database.threadPinDao().getAll().map { it.toBackup() }, PinBackup.serializer())
+            writer.write("}")
+            writer.flush()
+        }
         Diag.i(
             TAG,
             "backup exported",
-            count("messages", document.messages.size),
-            count("transactions", document.transactions.size),
-            count("rules", document.rules.size),
+            count("messages", messageCount),
+            count("transactions", transactionCount),
+            count("rules", ruleCount),
             flag("otpCutoff", otpCutoffMs != null),
         )
     }

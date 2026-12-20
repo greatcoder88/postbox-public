@@ -1,6 +1,9 @@
 package app.clearsms.data.backup;
 
 import java.io.IOException;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
@@ -9,6 +12,7 @@ import java.util.List;
 public final class DriveBackupCoordinator {
     public interface Store {
         RemoteFile upload(byte[] archive) throws IOException;
+        default RemoteFile upload(File archive) throws IOException { throw new IOException("File uploads unsupported"); }
         List<RemoteFile> list() throws IOException;
         void delete(String id) throws IOException;
     }
@@ -29,7 +33,17 @@ public final class DriveBackupCoordinator {
     public Outcome publish(byte[] archive) throws IOException {
         if (archive==null || archive.length==0) throw new IOException("Empty backup");
         RemoteFile candidate=store.upload(archive);
-        if (candidate==null || candidate.id==null || candidate.id.isEmpty() || candidate.sha256==null || candidate.createdAtMs<=0 || candidate.size!=archive.length || !candidate.sha256.equalsIgnoreCase(sha256(archive))) {
+        return confirmAndPrune(candidate, archive.length, sha256(archive));
+    }
+    public Outcome publish(File archive) throws IOException {
+        if (archive==null || !archive.isFile() || archive.length()==0) throw new IOException("Empty backup");
+        long length=archive.length();
+        String checksum=sha256(archive);
+        RemoteFile candidate=store.upload(archive);
+        return confirmAndPrune(candidate, length, checksum);
+    }
+    private Outcome confirmAndPrune(RemoteFile candidate, long expectedSize, String expectedSha) throws IOException {
+        if (candidate==null || candidate.id==null || candidate.id.isEmpty() || candidate.sha256==null || candidate.createdAtMs<=0 || candidate.size!=expectedSize || !candidate.sha256.equalsIgnoreCase(expectedSha)) {
             throw new IOException("Uploaded backup did not pass integrity verification");
         }
         // Fail closed if listing fails: the old copy remains untouched.
@@ -56,6 +70,19 @@ public final class DriveBackupCoordinator {
             char[] digits="0123456789abcdef".toCharArray();
             StringBuilder result=new StringBuilder(64);
             for (byte value:b) { result.append(digits[(value & 255) >>> 4]); result.append(digits[value & 15]); }
+            return result.toString();
+        } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+    public static String sha256(File input) throws IOException {
+        try {
+            MessageDigest digest=MessageDigest.getInstance("SHA-256");
+            try (InputStream in=new FileInputStream(input)) {
+                byte[] buffer=new byte[8192]; int n;
+                while ((n=in.read(buffer))!=-1) digest.update(buffer,0,n);
+            }
+            byte[] b=digest.digest(); char[] digits="0123456789abcdef".toCharArray();
+            StringBuilder result=new StringBuilder(64);
+            for(byte value:b){result.append(digits[(value & 255) >>> 4]);result.append(digits[value & 15]);}
             return result.toString();
         } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }

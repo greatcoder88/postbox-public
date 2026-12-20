@@ -406,6 +406,10 @@ interface MessageDao {
     @Query("SELECT * FROM messages ORDER BY id ASC")
     suspend fun getAll(): List<MessageEntity>
 
+    /** Stable keyset pages for a backup snapshot, including any valid long id. */
+    @Query("SELECT * FROM messages WHERE (:afterId IS NULL OR id > :afterId) ORDER BY id ASC LIMIT :limit")
+    suspend fun pageForBackup(afterId: Long?, limit: Int): List<MessageEntity>
+
     /** Total row count (denominator for re-categorization progress). */
     @Query("SELECT COUNT(*) FROM messages")
     suspend fun count(): Int

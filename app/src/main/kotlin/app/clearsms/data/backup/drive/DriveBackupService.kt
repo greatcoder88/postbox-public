@@ -2,6 +2,7 @@ package app.clearsms.data.backup.drive
 
 import android.content.Context
 import android.util.AtomicFile
+import androidx.work.WorkManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import app.clearsms.data.backup.BackupManager
 import app.clearsms.data.backup.DriveBackupArchive
@@ -48,15 +49,18 @@ class DriveBackupService @Inject constructor(
     )
 
     data class RestoreOutcome(val messages: RestoreResult, val settings: SettingsRestoreResult)
+    class NoBackupException : IOException("No Drive backup found")
+    class InvalidBackupException : IOException("Drive backup did not pass integrity verification")
+    class NoRecoveryException : IOException("Recovery copy unavailable")
 
     /** Reads and verifies both payloads without touching the existing database. */
     fun previewLatest(token: String): Preview {
         val transport = DriveHttpTransport()
         val latest = DriveJsonStore(transport, token).list().maxByOrNull { it.createdAtMs }
-            ?: throw IOException("No Drive backup found")
+            ?: throw NoBackupException()
         val archive = transport.download(token, latest.id, 256 * 1024 * 1024)
         if (latest.size != archive.size.toLong() || !latest.sha256.equals(DriveBackupCoordinator.sha256(archive), ignoreCase = true)) {
-            throw IOException("Drive backup did not pass integrity verification")
+            throw InvalidBackupException()
         }
         val contents = DriveBackupArchive.read(archive.inputStream())
         val count = backupManager.validateFrom(contents.messages.inputStream())
@@ -68,7 +72,8 @@ class DriveBackupService @Inject constructor(
 
     fun previewRecovery(): Preview {
         val file = File(context.filesDir, "pre-drive-restore.zip")
-        if (!file.exists() || file.length() > 256L * 1024 * 1024) throw IOException("Recovery copy unavailable")
+        if (!file.isFile) throw NoRecoveryException()
+        if (file.length() > 256L * 1024 * 1024) throw InvalidBackupException()
         val contents = file.inputStream().use { DriveBackupArchive.read(it) }
         val count = backupManager.validateFrom(contents.messages.inputStream())
         settingsBackupManager.validateFrom(contents.settings.inputStream())
@@ -102,7 +107,25 @@ class DriveBackupService @Inject constructor(
         return Preview(count, file.lastModified(), contents.messages, contents.settings)
     }
 
-    fun deletePendingRestore(id: UUID) { pendingFile(id).delete() }
+    fun deletePendingRestore(id: UUID) { AtomicFile(pendingFile(id)).delete() }
+
+    /** Remove only inputs belonging to work that WorkManager confirms is terminal. */
+    fun pruneFinishedPendingRestores() {
+        val work = WorkManager.getInstance(context)
+        pruneFinishedPendingRestores { id ->
+            try { work.getWorkInfoById(id).get()?.state?.isFinished == true } catch (_: Exception) { false }
+        }
+    }
+
+    internal fun pruneFinishedPendingRestores(isFinished: (UUID) -> Boolean) {
+        val directory = File(context.filesDir, "drive-restore-pending")
+        directory.listFiles()?.forEach { file ->
+            val match = Regex("^([0-9a-fA-F-]{36})\\.zip(?:\\.bak|\\.new)?$").matchEntire(file.name) ?: return@forEach
+            val id = try { UUID.fromString(match.groupValues[1]) } catch (_: IllegalArgumentException) { return@forEach }
+            // Unknown IDs may still be staged before enqueue; never guess by age.
+            if (isFinished(id)) deletePendingRestore(id)
+        }
+    }
 
     /** Saves a private recovery package before replacing the database and applying settings. */
     suspend fun restore(preview: Preview, preserveRecovery: Boolean = false, afterImport: suspend (RestoreOutcome) -> Unit = {}, beforeImport: suspend () -> Unit = {}): RestoreOutcome = uploadLock.withLock {
@@ -114,12 +137,12 @@ class DriveBackupService @Inject constructor(
             val oldSettings = ByteArrayOutputStream()
             backupManager.exportTo(oldMessages)
             settingsBackupManager.exportTo(oldSettings)
-            val recovery = ByteArrayOutputStream()
-            DriveBackupArchive.write(recovery, oldMessages.toByteArray(), oldSettings.toByteArray())
             val file = AtomicFile(File(context.filesDir, "pre-drive-restore.zip"))
             val output = file.startWrite()
             try {
-                output.write(recovery.toByteArray())
+                // Write the ZIP directly to the atomic file rather than keeping
+                // another complete recovery archive and copy on the Java heap.
+                DriveBackupArchive.write(output, oldMessages.toByteArray(), oldSettings.toByteArray())
                 file.finishWrite(output)
             } catch (e: Exception) {
                 file.failWrite(output)
@@ -152,18 +175,31 @@ class DriveBackupService @Inject constructor(
     suspend fun upload(token: String, now: Long = System.currentTimeMillis(), onStage: suspend (String) -> Unit = {}): DriveBackupCoordinator.Outcome = uploadLock.withLock {
         if (context.getSharedPreferences(RESTORE_SAFETY_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_RESTORE_UNFINISHED, false)) throw RecoveryRequiredException()
         onStage("preparing")
-        val messages = ByteArrayOutputStream()
-        val configuration = ByteArrayOutputStream()
-        val cutoff = OtpAutoDeleteWorker.cutoffFor(settings.otpAutoDeletePolicy.first(), now)
-        backupManager.exportTo(messages, otpCutoffMs = cutoff)
-        settingsBackupManager.exportTo(configuration)
-        val archive = ByteArrayOutputStream()
-        DriveBackupArchive.write(archive, messages.toByteArray(), configuration.toByteArray())
-        val bytes = archive.toByteArray()
-        // Verify the exact package before uploading; never remove the old backup first.
-        DriveBackupArchive.read(bytes.inputStream())
-        onStage("uploading")
-        val store = DriveJsonStore(DriveHttpTransport(), token)
-        DriveBackupCoordinator(store).publish(bytes)
+        // Uploads are serialized by uploadLock. Remove remnants from a prior
+        // process death without touching restore inputs or recovery copies.
+        context.cacheDir.listFiles()?.forEach { candidate ->
+            if (candidate.isDirectory && candidate.name.startsWith("drive-upload-")) {
+                val valid = try { UUID.fromString(candidate.name.removePrefix("drive-upload-")); true } catch (_: IllegalArgumentException) { false }
+                if (valid) candidate.deleteRecursively()
+            }
+        }
+        val temporary = File(context.cacheDir, "drive-upload-${UUID.randomUUID()}")
+        if (!temporary.mkdir()) throw IOException("Could not create backup staging directory")
+        try {
+            val messages = File(temporary, "messages.json")
+            val configuration = File(temporary, "settings.json")
+            val archive = File(temporary, "backup.zip")
+            val cutoff = OtpAutoDeleteWorker.cutoffFor(settings.otpAutoDeletePolicy.first(), now)
+            messages.outputStream().buffered().use { backupManager.exportTo(it, otpCutoffMs = cutoff) }
+            configuration.outputStream().buffered().use { settingsBackupManager.exportTo(it) }
+            archive.outputStream().buffered().use { DriveBackupArchive.write(it, messages, configuration) }
+            // Verify the exact package before upload; never remove the old backup first.
+            archive.inputStream().buffered().use { DriveBackupArchive.verify(it) }
+            onStage("uploading")
+            val store = DriveJsonStore(DriveHttpTransport(), token)
+            DriveBackupCoordinator(store).publish(archive)
+        } finally {
+            temporary.deleteRecursively()
+        }
     }
 }

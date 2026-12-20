@@ -4,6 +4,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -45,6 +47,31 @@ public final class DriveHttpTransport {
             conn.setRequestProperty("Content-Type", "multipart/related; boundary=" + boundary);
             conn.setFixedLengthStreamingMode((long) prefix.length + archive.length + suffix.length);
             try (OutputStream out = conn.getOutputStream()) { out.write(prefix); out.write(archive); out.write(suffix); }
+            return response(conn, RESPONSE_LIMIT);
+        } finally { conn.disconnect(); }
+    }
+
+    /** Upload a file without buffering its contents on the heap. */
+    public String uploadCandidate(String token, File archive) throws IOException {
+        if (archive == null || !archive.isFile() || archive.length() == 0) throw new IOException("Empty backup");
+        String boundary = "clearsms_" + UUID.randomUUID().toString().replace("-", "");
+        String meta = "{\"name\":\"clearsms-backup.zip\",\"parents\":[\"appDataFolder\"]}";
+        byte[] prefix = ("--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta
+                + "\r\n--" + boundary + "\r\nContent-Type: application/zip\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+        byte[] suffix = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+        long length = archive.length();
+        HttpURLConnection conn = open(uploadBase + "/files?uploadType=multipart&fields=id%2Cname%2Csize%2Csha256Checksum%2CcreatedTime", token);
+        try {
+            conn.setRequestMethod("POST"); conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "multipart/related; boundary=" + boundary);
+            conn.setFixedLengthStreamingMode((long) prefix.length + length + suffix.length);
+            try (InputStream in = new FileInputStream(archive); OutputStream out = conn.getOutputStream()) {
+                out.write(prefix);
+                byte[] buffer = new byte[8192]; int n; long count = 0;
+                while ((n = in.read(buffer)) != -1) { count += n; if (count > length) throw new IOException("Backup changed during upload"); out.write(buffer, 0, n); }
+                if (count != length) throw new IOException("Backup changed during upload");
+                out.write(suffix);
+            }
             return response(conn, RESPONSE_LIMIT);
         } finally { conn.disconnect(); }
     }
