@@ -33,7 +33,7 @@ public class DriveBackupArchiveTest {
         }
         out.finish();
         try { DriveBackupArchive.read(new ByteArrayInputStream(changed.toByteArray())); fail("tampered payload accepted"); }
-        catch (IOException expected) { assertTrue(expected.getMessage().contains("checksum")); }
+        catch (DriveBackupArchive.InvalidArchiveException expected) { assertTrue(expected.getMessage().contains("checksum")); }
         try { DriveBackupArchive.verify(new ByteArrayInputStream(changed.toByteArray())); fail("stream verifier accepted tampered payload"); }
         catch (IOException expected) { assertTrue(expected.getMessage().contains("checksum")); }
     }
@@ -44,7 +44,7 @@ public class DriveBackupArchiveTest {
         zip.write("{}".getBytes(StandardCharsets.UTF_8));
         zip.closeEntry(); zip.finish();
         try { DriveBackupArchive.read(new ByteArrayInputStream(out.toByteArray())); fail("incomplete archive accepted"); }
-        catch (IOException expected) { assertTrue(expected.getMessage().contains("Incomplete")); }
+        catch (DriveBackupArchive.InvalidArchiveException expected) { assertTrue(expected.getMessage().contains("Incomplete")); }
     }
     @Test public void streamedFilesRemainCompatibleWithExistingReader() throws Exception {
         File messages = File.createTempFile("drive-messages", ".json");

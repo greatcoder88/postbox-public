@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.File
 import java.util.UUID
@@ -64,7 +63,11 @@ class DriveBackupService @Inject constructor(
             if (latest.size != archive.length() || !latest.sha256.equals(DriveBackupCoordinator.sha256(archive), ignoreCase = true)) {
                 throw InvalidBackupException()
             }
-            val contents = archive.inputStream().buffered().use { DriveBackupArchive.read(it) }
+            val contents = try {
+                archive.inputStream().buffered().use { DriveBackupArchive.read(it) }
+            } catch (_: DriveBackupArchive.InvalidArchiveException) {
+                throw InvalidBackupException()
+            }
             val count = backupManager.validateFrom(contents.messages.inputStream())
             settingsBackupManager.validateFrom(contents.settings.inputStream())
             return Preview(count, latest.createdAtMs, contents.messages, contents.settings)
@@ -79,7 +82,11 @@ class DriveBackupService @Inject constructor(
         val file = File(context.filesDir, "pre-drive-restore.zip")
         if (!file.isFile) throw NoRecoveryException()
         if (file.length() > 256L * 1024 * 1024) throw InvalidBackupException()
-        val contents = file.inputStream().use { DriveBackupArchive.read(it) }
+        val contents = try {
+            file.inputStream().buffered().use { DriveBackupArchive.read(it) }
+        } catch (_: DriveBackupArchive.InvalidArchiveException) {
+            throw InvalidBackupException()
+        }
         val count = backupManager.validateFrom(contents.messages.inputStream())
         settingsBackupManager.validateFrom(contents.settings.inputStream())
         return Preview(count, file.lastModified(), contents.messages, contents.settings)
@@ -106,7 +113,11 @@ class DriveBackupService @Inject constructor(
     fun readPendingRestore(id: UUID): Preview {
         val file = pendingFile(id)
         if (!file.isFile || file.length() > 256L * 1024 * 1024) throw IOException("Restore data unavailable")
-        val contents = file.inputStream().use { DriveBackupArchive.read(it) }
+        val contents = try {
+            file.inputStream().buffered().use { DriveBackupArchive.read(it) }
+        } catch (_: DriveBackupArchive.InvalidArchiveException) {
+            throw InvalidBackupException()
+        }
         val count = backupManager.validateFrom(contents.messages.inputStream())
         settingsBackupManager.validateFrom(contents.settings.inputStream())
         return Preview(count, file.lastModified(), contents.messages, contents.settings)
@@ -138,20 +149,35 @@ class DriveBackupService @Inject constructor(
         backupManager.validateFrom(preview.messages.inputStream())
         settingsBackupManager.validateFrom(preview.settings.inputStream())
         if (!preserveRecovery) {
-            val oldMessages = ByteArrayOutputStream()
-            val oldSettings = ByteArrayOutputStream()
-            backupManager.exportTo(oldMessages)
-            settingsBackupManager.exportTo(oldSettings)
-            val file = AtomicFile(File(context.filesDir, "pre-drive-restore.zip"))
-            val output = file.startWrite()
+            // Clean remnants from prior interrupted recovery staging under uploadLock.
+            context.cacheDir.listFiles()?.forEach { candidate ->
+                if (candidate.isDirectory && candidate.name.startsWith("drive-recovery-")) {
+                    val valid = try { UUID.fromString(candidate.name.removePrefix("drive-recovery-")); true } catch (_: IllegalArgumentException) { false }
+                    if (valid) candidate.deleteRecursively()
+                }
+            }
+            val temporary = File(context.cacheDir, "drive-recovery-${UUID.randomUUID()}")
+            if (!temporary.mkdir()) throw IOException("Could not create recovery staging directory")
             try {
-                // Write the ZIP directly to the atomic file rather than keeping
-                // another complete recovery archive and copy on the Java heap.
-                DriveBackupArchive.write(output, oldMessages.toByteArray(), oldSettings.toByteArray())
-                file.finishWrite(output)
-            } catch (e: Exception) {
-                file.failWrite(output)
-                throw IOException("Could not save recovery copy", e)
+                val oldMessages = File(temporary, "messages.json")
+                val oldSettings = File(temporary, "settings.json")
+                oldMessages.outputStream().buffered().use { backupManager.exportTo(it) }
+                oldSettings.outputStream().buffered().use { settingsBackupManager.exportTo(it) }
+                val file = AtomicFile(File(context.filesDir, "pre-drive-restore.zip"))
+                val output = file.startWrite()
+                try {
+                    // Stream JSON temp files directly into the atomic recovery ZIP.
+                    // Flush without closing `output`: AtomicFile.finishWrite/failWrite own closing it.
+                    val buffered = output.buffered()
+                    DriveBackupArchive.write(buffered, oldMessages, oldSettings)
+                    buffered.flush()
+                    file.finishWrite(output)
+                } catch (e: Exception) {
+                    file.failWrite(output)
+                    throw IOException("Could not save recovery copy", e)
+                }
+            } finally {
+                temporary.deleteRecursively()
             }
         }
         if (preserveRecovery && !hasRecovery()) throw IOException("Recovery copy unavailable")

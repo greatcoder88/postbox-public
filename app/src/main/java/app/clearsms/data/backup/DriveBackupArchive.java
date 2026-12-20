@@ -14,11 +14,16 @@ import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /** Package two existing Clear SMS JSON exports; this class does not upload or restore them. */
 public final class DriveBackupArchive {
+    public static final class InvalidArchiveException extends IOException {
+        InvalidArchiveException(String message) { super(message); }
+        InvalidArchiveException(String message, Throwable cause) { super(message, cause); }
+    }
     private static final String MESSAGES = "messages.json";
     private static final String SETTINGS = "settings.json";
     private static final String MANIFEST = "checksums.txt";
@@ -86,35 +91,39 @@ public final class DriveBackupArchive {
         Map<String, byte[]> files = new HashMap<>();
         ZipInputStream zip = new ZipInputStream(input);
         ZipEntry entry;
-        while ((entry = zip.getNextEntry()) != null) {
-            String name = entry.getName();
-            if (entry.isDirectory() || !(MESSAGES.equals(name) || SETTINGS.equals(name) || MANIFEST.equals(name)) || files.containsKey(name)) {
-                throw new IOException("Invalid or duplicate archive entry");
+        try {
+            while ((entry = zip.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (entry.isDirectory() || !(MESSAGES.equals(name) || SETTINGS.equals(name) || MANIFEST.equals(name)) || files.containsKey(name)) {
+                    throw new InvalidArchiveException("Invalid or duplicate archive entry");
+                }
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int n;
+                int limit = MANIFEST.equals(name) ? 1024 : MAX_ENTRY;
+                while ((n = zip.read(buffer)) != -1) {
+                    if (bytes.size() > limit - n) throw new InvalidArchiveException("Archive entry too large");
+                    bytes.write(buffer, 0, n);
+                }
+                files.put(name, bytes.toByteArray());
+                zip.closeEntry();
             }
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int n;
-            int limit = MANIFEST.equals(name) ? 1024 : MAX_ENTRY;
-            while ((n = zip.read(buffer)) != -1) {
-                if (bytes.size() > limit - n) throw new IOException("Archive entry too large");
-                bytes.write(buffer, 0, n);
-            }
-            files.put(name, bytes.toByteArray());
-            zip.closeEntry();
+        } catch (ZipException e) {
+            throw new InvalidArchiveException("Corrupt backup archive", e);
         }
-        if (files.size() != 3) throw new IOException("Incomplete archive");
+        if (files.size() != 3) throw new InvalidArchiveException("Incomplete archive");
         byte[] messages = files.get(MESSAGES), settings = files.get(SETTINGS);
         validateInput(messages); validateInput(settings);
         String expected = HEADER + hex(hash(messages)) + "  " + MESSAGES + "\n"
                 + hex(hash(settings)) + "  " + SETTINGS + "\n";
         if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), files.get(MANIFEST))) {
-            throw new IOException("Backup checksum mismatch");
+            throw new InvalidArchiveException("Backup checksum mismatch");
         }
         return new Contents(messages, settings);
     }
 
     private static void validateInput(byte[] data) throws IOException {
-        if (data == null || data.length == 0 || data.length > MAX_ENTRY) throw new IOException("Invalid backup entry size");
+        if (data == null || data.length == 0 || data.length > MAX_ENTRY) throw new InvalidArchiveException("Invalid backup entry size");
     }
     private static void validateFile(File file) throws IOException {
         if (file == null || !file.isFile() || file.length() == 0 || file.length() > MAX_ENTRY) throw new IOException("Invalid backup entry size");
