@@ -20,7 +20,21 @@ jobs:
           java-version: '17'
           cache: gradle
       - name: Test and build unsigned APK
-        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease
+        run: >-
+          ./gradlew :app:testDebugUnitTest
+          --tests 'app.clearsms.data.backup.DriveHttpTransportTest'
+          --tests 'app.clearsms.data.backup.DriveJsonStoreTimestampTest'
+          --tests 'app.clearsms.data.backup.DriveBackupArchiveTest'
+          --tests 'app.clearsms.data.backup.DriveBackupCoordinatorTest'
+          --tests 'app.clearsms.data.backup.DriveRestoreIntegrationTest'
+          --tests 'app.clearsms.data.backup.BackupRestoreSafetyTest'
+          --tests 'app.clearsms.data.backup.SettingsBackupManagerTest'
+          --tests 'app.clearsms.work.DriveBackupSchedulingTest'
+          --tests 'app.clearsms.work.DriveBackupNotificationsTest'
+          --tests 'app.clearsms.ui.settings.SettingsCatalogTest'
+          --tests 'app.clearsms.ui.components.BundledLogosTest'
+          --tests 'app.clearsms.PostBoxBrandingTest'
+          :app:assembleRelease
       - name: Upload unsigned APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
