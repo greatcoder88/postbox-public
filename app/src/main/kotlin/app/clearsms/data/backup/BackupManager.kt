@@ -20,6 +20,15 @@ import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.util.UUID
 
+/** Live counts emitted while restoring SMS into Android's SMS store. */
+data class SmsRestoreProgress(
+    val processed: Int,
+    val total: Int,
+    val linked: Int,
+    val inserted: Int,
+    val deferred: Int,
+)
+
 /** Outcome of a successful restore, surfaced to the user. */
 data class RestoreResult(
     val messages: Int,
@@ -255,7 +264,7 @@ class BackupManager(
     suspend fun importFromWithSmsProvider(
         input: InputStream,
         workId: UUID,
-        onProgress: suspend (SmsRestoreSession.Progress) -> Unit = {},
+        onProgress: suspend (SmsRestoreProgress) -> Unit = {},
     ): RestoreResult {
         val appContext = checkNotNull(context) { "Android context is required for SMS provider restore" }
         val document =
@@ -276,7 +285,9 @@ class BackupManager(
 
         val smsOutcome =
             SmsRestoreJournal(appContext).use { journal ->
-                SmsRestoreSession(appContext, database, journal).apply(workId, document.messages, onProgress)
+                SmsRestoreSession(appContext, database, journal).apply(workId, document.messages) { p ->
+                    onProgress(SmsRestoreProgress(p.processed, p.total, p.linked, p.inserted, p.deferred))
+                }
             }
         val mergeOutcome = RestoreRelationshipMerger(database).merge(document, smsOutcome.localIds)
         if (mergeOutcome.rulesMerged > 0) {

@@ -12,7 +12,7 @@ import app.clearsms.data.backup.DriveJsonStore
 import app.clearsms.data.backup.SettingsBackupManager
 import app.clearsms.data.backup.RestoreResult
 import app.clearsms.data.backup.SettingsRestoreResult
-import app.clearsms.data.backup.SmsRestoreSession
+import app.clearsms.data.backup.SmsRestoreProgress
 import app.clearsms.data.prefs.SettingsRepository
 import app.clearsms.work.OtpAutoDeleteWorker
 import kotlinx.coroutines.flow.first
@@ -151,7 +151,7 @@ class DriveBackupService @Inject constructor(
         afterImport: suspend (RestoreOutcome) -> Unit = {},
         workId: UUID? = null,
         restoreSmsProvider: Boolean = false,
-        onProgress: suspend (SmsRestoreSession.Progress) -> Unit = {},
+        onProgress: suspend (SmsRestoreProgress) -> Unit = {},
         beforeImport: suspend () -> Unit = {},
     ): RestoreOutcome = uploadLock.withLock {
         // Revalidate right before mutation; the UI may have held the preview for a while.
