@@ -42,6 +42,10 @@ class DriveRestoreWorker @AssistedInject constructor(
                         KEY_SETTINGS to safety.getInt(KEY_SETTINGS, 0),
                         KEY_SKIPPED to safety.getInt(KEY_SKIPPED, 0),
                         KEY_DEFAULTED to safety.getInt(KEY_DEFAULTED, 0),
+                        KEY_PROVIDER_INSERTED to safety.getInt(KEY_PROVIDER_INSERTED, 0),
+                        KEY_SMS_DEFERRED to safety.getInt(KEY_SMS_DEFERRED, 0),
+                        KEY_UNKNOWN_DIRECTION to safety.getInt(KEY_UNKNOWN_DIRECTION, 0),
+                        KEY_NEEDS_REVIEW to safety.getBoolean(KEY_NEEDS_REVIEW, false),
                     ))
                 }
                 val preview = backup.readPendingRestore(id)

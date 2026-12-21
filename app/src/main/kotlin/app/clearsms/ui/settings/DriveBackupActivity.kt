@@ -128,7 +128,16 @@ private fun DriveSectionHeading(title: String, icon: ImageVector) {
     }
 }
 
-private data class RestoreUiOutcome(val messages: Int, val settings: Int, val skipped: Int, val defaulted: Int)
+private data class RestoreUiOutcome(
+    val messages: Int,
+    val settings: Int,
+    val skipped: Int,
+    val defaulted: Int,
+    val providerInserted: Int = 0,
+    val smsDeferred: Int = 0,
+    val unknownDirection: Int = 0,
+    val needsReview: Boolean = false,
+)
 
 /** In-progress integrated Drive backup screen. */
 @AndroidEntryPoint
@@ -290,11 +299,32 @@ class DriveBackupActivity : ComponentActivity() {
                         restoreRunning = false
                         val saved = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE)
                         if (!restoreNeedsRecovery && saved.getString("completed_id", null) == pendingId) {
-                            val result = RestoreUiOutcome(saved.getInt(DriveRestoreWorker.KEY_MESSAGES, 0), saved.getInt(DriveRestoreWorker.KEY_SETTINGS, 0), saved.getInt(DriveRestoreWorker.KEY_SKIPPED, 0), saved.getInt(DriveRestoreWorker.KEY_DEFAULTED, 0))
+                            val result = RestoreUiOutcome(
+                                messages = saved.getInt(DriveRestoreWorker.KEY_MESSAGES, 0),
+                                settings = saved.getInt(DriveRestoreWorker.KEY_SETTINGS, 0),
+                                skipped = saved.getInt(DriveRestoreWorker.KEY_SKIPPED, 0),
+                                defaulted = saved.getInt(DriveRestoreWorker.KEY_DEFAULTED, 0),
+                                providerInserted = saved.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, 0),
+                                smsDeferred = saved.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, 0),
+                                unknownDirection = saved.getInt(DriveRestoreWorker.KEY_UNKNOWN_DIRECTION, 0),
+                                needsReview = saved.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, false),
+                            )
                             lastRestoreOutcome = result
                             restoreCompletedAt = saved.getLong(DriveRestoreWorker.KEY_COMPLETED_AT, 0L)
                             completedFromRecovery = saved.getBoolean(DriveRestoreWorker.KEY_COMPLETED_FROM_RECOVERY, false)
-                            restoreStatus = getString(R.string.drive_restore_summary, result.messages, result.settings)
+                            restoreStatus =
+                                if (result.providerInserted > 0 || result.smsDeferred > 0) {
+                                    getString(
+                                        R.string.drive_restore_summary_provider,
+                                        result.messages,
+                                        result.providerInserted,
+                                        result.smsDeferred,
+                                        result.unknownDirection,
+                                        result.settings,
+                                    )
+                                } else {
+                                    getString(R.string.drive_restore_summary, result.messages, result.settings)
+                                }
                         } else {
                             restoreStatus = getString(if (restoreNeedsRecovery) R.string.drive_backup_partial else R.string.drive_restore_not_started)
                         }
@@ -312,17 +342,49 @@ class DriveBackupActivity : ComponentActivity() {
                     val output = work.outputData
                     if (work.state == WorkInfo.State.SUCCEEDED) {
                         if (status == getString(R.string.drive_restore_blocked_backup)) status = getString(if (lastBackup > 0) R.string.drive_backup_saved else R.string.drive_backup_ready)
-                        val result = RestoreUiOutcome(output.getInt(DriveRestoreWorker.KEY_MESSAGES, 0), output.getInt(DriveRestoreWorker.KEY_SETTINGS, 0), output.getInt(DriveRestoreWorker.KEY_SKIPPED, 0), output.getInt(DriveRestoreWorker.KEY_DEFAULTED, 0))
+                        val result = RestoreUiOutcome(
+                            messages = output.getInt(DriveRestoreWorker.KEY_MESSAGES, 0),
+                            settings = output.getInt(DriveRestoreWorker.KEY_SETTINGS, 0),
+                            skipped = output.getInt(DriveRestoreWorker.KEY_SKIPPED, 0),
+                            defaulted = output.getInt(DriveRestoreWorker.KEY_DEFAULTED, 0),
+                            providerInserted = output.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, 0),
+                            smsDeferred = output.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, 0),
+                            unknownDirection = output.getInt(DriveRestoreWorker.KEY_UNKNOWN_DIRECTION, 0),
+                            needsReview = output.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, false),
+                        )
                         lastRestoreOutcome = result
                         val restorePrefs = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE)
                         restoreCompletedAt = if (restorePrefs.getString("completed_id", null) == work.id.toString()) restorePrefs.getLong(DriveRestoreWorker.KEY_COMPLETED_AT, 0L) else 0L
                         completedFromRecovery = restorePrefs.getBoolean(DriveRestoreWorker.KEY_COMPLETED_FROM_RECOVERY, false)
-                        restoreStatus = getString(R.string.drive_restore_summary, result.messages, result.settings)
+                        restoreStatus =
+                            if (result.providerInserted > 0 || result.smsDeferred > 0) {
+                                getString(
+                                    R.string.drive_restore_summary_provider,
+                                    result.messages,
+                                    result.providerInserted,
+                                    result.smsDeferred,
+                                    result.unknownDirection,
+                                    result.settings,
+                                )
+                            } else {
+                                getString(R.string.drive_restore_summary, result.messages, result.settings)
+                            }
                         if (prefs.getString("last_seen_restore_id", null) != work.id.toString()) restoreOutcome = result
                     } else {
                         lastRestoreOutcome = null
+                        val needsReview = output.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, false)
                         val unresolved = output.getBoolean(DriveRestoreWorker.KEY_RECOVERY_REQUIRED, false) || restoreNeedsRecovery
-                        restoreStatus = getString(if (unresolved) R.string.drive_backup_partial else R.string.drive_restore_not_started)
+                        restoreStatus =
+                            when {
+                                needsReview -> getString(
+                                    R.string.drive_restore_needs_review,
+                                    output.getInt(DriveRestoreWorker.KEY_MESSAGES, 0),
+                                    output.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, 0),
+                                    output.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, 0),
+                                )
+                                unresolved -> getString(R.string.drive_backup_partial)
+                                else -> getString(R.string.drive_restore_not_started)
+                            }
                         if (unresolved) status = getString(R.string.drive_restore_blocked_backup)
                     }
                     prefs.edit().putString("last_seen_restore_id", work.id.toString()).apply()

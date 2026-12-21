@@ -1002,6 +1002,8 @@
     <string name="drive_restore_waiting">Waiting for Android to start restore…</string>
     <string name="drive_restore_can_leave">You can leave this screen. If Android interrupts the restore after data changes begin, review the recovery copy before retrying.</string>
     <string name="drive_restore_summary">Last restore: %1$d messages and %2$d settings applied.</string>
+    <string name="drive_restore_summary_provider">Last restore: %1$d messages (%2$d added to SMS store), %3$d deferred (%4$d unknown direction), %5$d settings applied.</string>
+    <string name="drive_restore_needs_review">Restore paused for review (%1$d linked, %2$d added to SMS store, %3$d deferred). Your recovery copy is kept. Do not uninstall the app.</string>
     <string name="drive_restore_view_details">View restore details</string>
     <string name="drive_restore_not_started">Restore could not be confirmed. Check your data and any recovery copy before trying again.</string>
     <string name="drive_restore_notification_title">PostBox restore</string>
