@@ -2,7 +2,6 @@ package app.clearsms.data.backup
 
 import android.content.Context
 import app.clearsms.data.db.ClearSmsDatabase
-import java.io.IOException
 import java.util.UUID
 
 /**
@@ -45,7 +44,7 @@ internal class SmsRestoreSession(
             val message = byId.getValue(row.id)
             // Format-1 rows lack a reliable SMS/MMS discriminator as well as
             // direction. Never turn a legacy MMS or unknown direction into SMS.
-            if (row.type !in 1..2) {
+            if (row.type == null || row.type !in 1..2) {
                 deferred++
                 continue
             }
