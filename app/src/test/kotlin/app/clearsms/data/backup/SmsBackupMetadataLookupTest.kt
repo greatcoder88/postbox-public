@@ -63,6 +63,15 @@ class SmsBackupMetadataLookupTest {
     }
 
     @Test
+    fun appHintsAreRetainedButNotTreatedAsProviderVerified() {
+        val backup = message.copy(isOutgoing = true, subscriptionId = 7).toBackup()
+        assertThat(backup.smsType).isNull()
+        assertThat(backup.sourceSubscriptionId).isNull()
+        assertThat(backup.appOutgoingHint).isTrue()
+        assertThat(backup.appSubscriptionIdHint).isEqualTo(7)
+    }
+
+    @Test
     fun legacyBackupDirectionAndSimRemainUnknown() {
         val input = """{"formatVersion":1,"createdAt":1,
             "messages":[{"id":1,"threadId":1,"sender":"TEST","normalizedSender":"TEST",
@@ -70,6 +79,8 @@ class SmsBackupMetadataLookupTest {
         val message = Json.decodeFromString(BackupDocument.serializer(), input).messages.single()
         assertThat(message.smsType).isNull()
         assertThat(message.sourceSubscriptionId).isNull()
+        assertThat(message.appOutgoingHint).isNull()
+        assertThat(message.appSubscriptionIdHint).isNull()
     }
 
     @Test
