@@ -189,18 +189,16 @@ internal class SmsRestoreSession(
                     }
                 val verified = matching.singleOrNull()?.takeIf { it.id == providerId && it.type == providerType }
                     ?: return@withRestore outcome(needsReview = true)
-                // If the OEM provider silently assigned a default SIM to a row
-                // we inserted with INVALID_SUBSCRIPTION_ID, do not halt restore
-                // and do not copy that guessed SIM into PostBox's database.
+                // A provider that ignored INVALID_SUBSCRIPTION_ID may expose
+                // a false SIM in other apps. Keep the journal for review and
+                // do not report a successful link or silently accept it.
                 val wasRestoredInsert = result is SmsProviderRestoreApplier.Result.Applied ||
                     result is SmsProviderRestoreApplier.Result.Linked
-                val linkSubscriptionId =
-                    if (wasRestoredInsert && verified.subscriptionId != null) {
-                        providerAssignedSim++
-                        null
-                    } else {
-                        verified.subscriptionId
-                    }
+                if (wasRestoredInsert && verified.subscriptionId != null) {
+                    providerAssignedSim++
+                    return@withRestore outcome(needsReview = true)
+                }
+                val linkSubscriptionId = verified.subscriptionId
                 when (val local = linker.link(
                     message, providerId, providerType, verified.threadId, linkSubscriptionId,
                 )) {
