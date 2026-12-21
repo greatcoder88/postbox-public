@@ -48,6 +48,15 @@ internal class SmsRestoreSession(
                 deferred++
                 continue
             }
+            // Check local tombstones and collisions before any provider write.
+            // The linker rechecks inside a transaction after the write.
+            val candidates = database.messageDao().restoreCandidates(message.sender, message.body, message.timestamp)
+            if (candidates.size > 1 || candidates.any {
+                    it.deletedAt != null || it.systemMmsId != null || it.mmsStatus != null ||
+                        it.mmsRecipients != null || it.attachmentKinds != null
+                }) {
+                return Outcome(linked, inserted, deferred, true, targetIds.toMap())
+            }
             val result = applier.apply(
                 work, row, groups.getValue(row.key), message.isRead, message.sourceDateSent,
             )
