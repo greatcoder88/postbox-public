@@ -13,7 +13,10 @@ package app.clearsms.data.backup
 internal object SmsRestorePlanner {
     internal data class Key(val address: String, val body: String, val date: Long)
     internal data class BackupRow(val id: Long, val key: Key, val type: Int?)
-    internal data class ProviderRow(val id: Long, val key: Key, val type: Int)
+    internal data class ProviderRow(
+        val id: Long, val key: Key, val type: Int,
+        val subscriptionId: Int? = null, val threadId: Long? = null,
+    )
     internal enum class Reason { UNKNOWN_DIRECTION, AMBIGUOUS_MATCH, INVALID_TYPE }
     internal sealed interface Decision {
         data class Matched(val providerId: Long, val type: Int) : Decision
