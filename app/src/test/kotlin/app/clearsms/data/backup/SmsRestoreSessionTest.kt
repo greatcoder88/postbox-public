@@ -89,7 +89,9 @@ class SmsRestoreSessionTest {
             body = "synthetic", timestamp = 1000, category = Category.PERSONAL, deletedAt = 42,
         ))
         val result = SmsRestoreSession(context, db, journal).apply(work, listOf(backup(100, 1000, 1)))
-        assertThat(result.needsReview).isTrue()
+        assertThat(result.needsReview).isFalse()
+        assertThat(result.deferred).isEqualTo(1)
+        assertThat(result.deferredBackupIds).containsExactly(100L)
         assertThat(RestoreApplierProvider.rows).isEmpty()
     }
 

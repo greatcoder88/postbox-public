@@ -183,7 +183,9 @@ class SmsRestoreProviderInstrumentedTest {
             work,
             listOf(syntheticBackup(10, ts, Telephony.Sms.MESSAGE_TYPE_INBOX, "synthetic-deleted")),
         )
-        assertThat(outcome.needsReview).isTrue()
+        assertThat(outcome.needsReview).isFalse()
+        assertThat(outcome.deferred).isEqualTo(1)
+        assertThat(outcome.deferredBackupIds).containsExactly(10L)
         assertThat(queryTestRows()).isEmpty()
     }
 

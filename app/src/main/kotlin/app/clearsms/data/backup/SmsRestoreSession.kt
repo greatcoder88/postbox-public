@@ -110,13 +110,17 @@ internal class SmsRestoreSession(
                     continue
                 }
                 // Check local tombstones and collisions before any provider write.
-                // The linker rechecks inside a transaction after the write.
+                // Defer the conflicting row so one deleted/MMS/duplicate message
+                // never aborts a full restore of thousands of other messages.
                 val candidates = database.messageDao().restoreCandidates(message.sender, message.body, message.timestamp)
                 if (candidates.size > 1 || candidates.any {
                         it.deletedAt != null || it.systemMmsId != null || it.mmsStatus != null ||
                             it.mmsRecipients != null || it.attachmentKinds != null
                     }) {
-                    return@withRestore outcome(needsReview = true)
+                    deferred++
+                    deferredIds.add(row.id)
+                    emitProgress(processed)
+                    continue
                 }
                 val result = applier.apply(
                     work,
@@ -185,8 +189,18 @@ internal class SmsRestoreSession(
                         linked++
                         if (result is SmsProviderRestoreApplier.Result.Applied && result.insertedNow) inserted++
                     }
-                    RoomSmsRestoreLinker.Result.ReviewRequired ->
+                    RoomSmsRestoreLinker.Result.ReviewRequired -> {
+                        // Never abort the entire restore over a single existing-row
+                        // conflict (e.g. SIM mismatch or deleted tombstone). Only stop
+                        // for review when an insert we actually wrote cannot be linked.
+                        if (result is SmsProviderRestoreApplier.Result.Existing) {
+                            deferred++
+                            deferredIds.add(row.id)
+                            emitProgress(processed)
+                            continue
+                        }
                         return@withRestore outcome(needsReview = true)
+                    }
                 }
                 emitProgress(processed)
             }
