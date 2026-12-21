@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.clearsms.data.db.MessageEntity
 import app.clearsms.domain.model.Category
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +60,16 @@ class SmsBackupMetadataLookupTest {
         assertThat(found?.type).isEqualTo(1)
         assertThat(found?.subscriptionId).isNull()
         assertThat(found?.dateSent).isNull()
+    }
+
+    @Test
+    fun legacyBackupDirectionAndSimRemainUnknown() {
+        val input = """{"formatVersion":1,"createdAt":1,
+            "messages":[{"id":1,"threadId":1,"sender":"TEST","normalizedSender":"TEST",
+            "body":"hello","timestamp":1,"isRead":true,"isArchived":false,"category":"PERSONAL"}]}"""
+        val message = Json.decodeFromString(BackupDocument.serializer(), input).messages.single()
+        assertThat(message.smsType).isNull()
+        assertThat(message.sourceSubscriptionId).isNull()
     }
 
     @Test
