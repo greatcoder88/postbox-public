@@ -78,7 +78,7 @@ internal class SmsProviderRestoreApplier(
                     put(Telephony.Sms.DATE, row.key.date)
                     put(Telephony.Sms.READ, if (isRead) 1 else 0)
                     put(Telephony.Sms.SEEN, 1)
-                    if (decision.type == Telephony.Sms.MESSAGE_TYPE_INBOX && dateSent != null && dateSent > 0) {
+                    if (dateSent != null && dateSent > 0) {
                         put(Telephony.Sms.DATE_SENT, dateSent)
                     }
                     // AOSP can otherwise assign the phone's default SMS SIM.
