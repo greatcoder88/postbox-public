@@ -1,6 +1,6 @@
 # Safe SMS restore: implementation notes
 
-Status: design and analysis only; no restore behavior has been changed.
+Status: experimental work in progress, not safe for release. Restore orchestration is not connected to the Drive or local restore paths.\n\nThe branch contains version 2 backup metadata, subscription handling for new SMS, and experimental provider reconciliation, a private journal and Room linking. These changes require successful tests and real-provider verification. The existing restore still replaces Room data and does not restore the Android SMS provider. Do not distribute an APK from this branch as a completed restore.\n\nAOSP may assign the default SMS subscription when sub_id is omitted. The experimental insert explicitly uses INVALID_SUBSCRIPTION_ID and stops for review if the provider nevertheless attributes a SIM. Device-specific behavior must be tested. Legacy backups that lack a reliable SMS/MMS discriminator and direction cannot safely create provider rows without additional evidence.
 
 ## Scope
 
