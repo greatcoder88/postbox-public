@@ -55,14 +55,15 @@ class SmsProviderRestoreApplierTest {
     @Test
     fun restoresIncomingWithoutSendingOrInventingSimAndDoesNotRepeat() {
         val first = applier.apply(work, row, listOf(row), isRead = false, dateSent = 1000)
-        assertThat(first).isEqualTo(SmsProviderRestoreApplier.Result.Applied(1, 1))
+        assertThat(first).isEqualTo(SmsProviderRestoreApplier.Result.Applied(1, 1, insertedNow = true))
         val saved = RestoreApplierProvider.rows.single()
         assertThat(saved.getAsInteger(Telephony.Sms.TYPE)).isEqualTo(1)
         assertThat(saved.getAsInteger(Telephony.Sms.READ)).isEqualTo(0)
         assertThat(saved.getAsInteger(Telephony.Sms.SEEN)).isEqualTo(1)
         assertThat(saved.getAsLong(Telephony.Sms.DATE_SENT)).isEqualTo(1000)
         assertThat(saved.getAsInteger(Telephony.Sms.SUBSCRIPTION_ID)).isEqualTo(-1)
-        assertThat(applier.apply(work, row, listOf(row), false, 1000)).isEqualTo(first)
+        assertThat(applier.apply(work, row, listOf(row), false, 1000))
+            .isEqualTo(SmsProviderRestoreApplier.Result.Applied(1, 1, insertedNow = false))
         assertThat(RestoreApplierProvider.rows).hasSize(1)
     }
 
@@ -70,7 +71,7 @@ class SmsProviderRestoreApplierTest {
     fun restoresSentTimestampWithoutDispatchingMessage() {
         val sent = SmsRestorePlanner.BackupRow(2, key, 2)
         assertThat(applier.apply(work, sent, listOf(sent), true, 1200))
-            .isEqualTo(SmsProviderRestoreApplier.Result.Applied(1, 2))
+            .isEqualTo(SmsProviderRestoreApplier.Result.Applied(1, 2, insertedNow = true))
         val saved = RestoreApplierProvider.rows.single()
         assertThat(saved.getAsInteger(Telephony.Sms.TYPE)).isEqualTo(2)
         assertThat(saved.getAsLong(Telephony.Sms.DATE_SENT)).isEqualTo(1200)
