@@ -34,6 +34,7 @@ jobs:
           --tests 'app.clearsms.sms.TelephonyWriterSubscriptionTest'
           --tests 'app.clearsms.data.backup.SmsBackupMetadataLookupTest'
           --tests 'app.clearsms.data.backup.SmsRestorePlannerTest'
+          --tests 'app.clearsms.data.backup.SmsDuplicateGroupPolicyTest'
           --tests 'app.clearsms.data.backup.SmsProviderSnapshotTest'
           --tests 'app.clearsms.data.backup.SmsRestoreJournalTest'
           --tests 'app.clearsms.data.backup.SmsProviderRestoreApplierTest'
