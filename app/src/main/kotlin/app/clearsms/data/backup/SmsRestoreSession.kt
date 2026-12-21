@@ -78,6 +78,11 @@ internal class SmsRestoreSession(
             val matching = SmsProviderSnapshot(context).read(listOf(row.key)).filter { it.key == row.key }
             val verified = matching.singleOrNull()?.takeIf { it.id == providerId && it.type == providerType }
                 ?: return Outcome(linked, inserted, deferred, true, targetIds.toMap())
+            // On an insert, a provider that silently assigns a SIM would
+            // fabricate attribution. Stop for review instead of accepting it.
+            if (result is SmsProviderRestoreApplier.Result.Applied && verified.subscriptionId != null) {
+                return Outcome(linked, inserted, deferred, true, targetIds.toMap())
+            }
             when (val local = linker.link(
                 message, providerId, providerType, verified.threadId, verified.subscriptionId,
             )) {
