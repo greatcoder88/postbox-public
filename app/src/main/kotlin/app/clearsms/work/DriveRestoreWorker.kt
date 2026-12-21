@@ -74,6 +74,7 @@ class DriveRestoreWorker @AssistedInject constructor(
                         .putInt(KEY_UNKNOWN_DIRECTION, finished.messages.unknownDirection)
                         .putBoolean(KEY_NEEDS_REVIEW, false)
                         .putInt(KEY_PROVIDER_ASSIGNED_SIM, finished.messages.providerAssignedSim)
+                        .remove(KEY_ERROR_REASON)
                         .commit()) {
                         // A failed commit can still change the in-memory preference values.
                         // Re-arm the guard before releasing the restore lock.
@@ -124,13 +125,24 @@ class DriveRestoreWorker @AssistedInject constructor(
         } catch (e: CancellationException) {
             // WorkManager can restart this worker. Keep staged input and the original recovery copy.
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             val recoveryRequired = safety.getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
+            val reason = sanitizeError(e)
+            safety.edit().putString(KEY_ERROR_REASON, reason).commit()
             // This worker returns terminal failure; the separate recovery copy is retained.
             backup.deletePendingRestore(id)
             runCatching { DriveBackupNotifications.showRestoreResult(context, false) }
-            return Result.failure(workDataOf(KEY_RECOVERY_REQUIRED to recoveryRequired))
+            return Result.failure(workDataOf(
+                KEY_RECOVERY_REQUIRED to recoveryRequired,
+                KEY_ERROR_REASON to reason,
+            ))
         }
+    }
+
+    private fun sanitizeError(error: Exception): String {
+        val name = error.javaClass.simpleName.ifBlank { "Error" }
+        val detail = error.message?.replace(Regex("[\\r\\n]+"), " ")?.trim().orEmpty()
+        return if (detail.isEmpty()) name else "$name: ${detail.take(160)}"
     }
 
     private fun clearRecoveryWarning() {
@@ -153,6 +165,7 @@ class DriveRestoreWorker @AssistedInject constructor(
         const val KEY_UNKNOWN_DIRECTION = "unknown_direction"
         const val KEY_NEEDS_REVIEW = "needs_review"
         const val KEY_PROVIDER_ASSIGNED_SIM = "provider_assigned_sim"
+        const val KEY_ERROR_REASON = "error_reason"
         const val KEY_RECOVERY_REQUIRED = "recovery_required"
         const val KEY_COMPLETED_AT = "completed_at"
         const val KEY_COMPLETED_FROM_RECOVERY = "completed_from_recovery"

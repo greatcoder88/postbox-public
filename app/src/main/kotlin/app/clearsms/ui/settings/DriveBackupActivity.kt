@@ -334,7 +334,9 @@ class DriveBackupActivity : ComponentActivity() {
                                     baseSummary
                                 }
                         } else {
-                            restoreStatus = getString(if (restoreNeedsRecovery) R.string.drive_backup_partial else R.string.drive_restore_not_started)
+                            val savedReason = saved.getString(DriveRestoreWorker.KEY_ERROR_REASON, null)
+                            val base = getString(if (restoreNeedsRecovery) R.string.drive_backup_partial else R.string.drive_restore_not_started)
+                            restoreStatus = if (restoreNeedsRecovery && !savedReason.isNullOrBlank()) "$base ($savedReason)" else base
                         }
                     }
                     return@observe
@@ -389,6 +391,9 @@ class DriveBackupActivity : ComponentActivity() {
                         lastRestoreOutcome = null
                         val needsReview = output.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, false)
                         val unresolved = output.getBoolean(DriveRestoreWorker.KEY_RECOVERY_REQUIRED, false) || restoreNeedsRecovery
+                        val errorReason = output.getString(DriveRestoreWorker.KEY_ERROR_REASON)
+                            ?: getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE)
+                                .getString(DriveRestoreWorker.KEY_ERROR_REASON, null)
                         restoreStatus =
                             when {
                                 needsReview -> getString(
@@ -397,7 +402,11 @@ class DriveBackupActivity : ComponentActivity() {
                                     output.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, 0),
                                     output.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, 0),
                                 )
+                                unresolved && !errorReason.isNullOrBlank() ->
+                                    "${getString(R.string.drive_backup_partial)} ($errorReason)"
                                 unresolved -> getString(R.string.drive_backup_partial)
+                                !errorReason.isNullOrBlank() ->
+                                    "${getString(R.string.drive_restore_not_started)} ($errorReason)"
                                 else -> getString(R.string.drive_restore_not_started)
                             }
                         if (unresolved) status = getString(R.string.drive_restore_blocked_backup)
