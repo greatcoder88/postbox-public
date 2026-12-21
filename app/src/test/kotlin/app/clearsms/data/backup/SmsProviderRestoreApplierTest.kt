@@ -90,6 +90,22 @@ class SmsProviderRestoreApplierTest {
     }
 
     @Test
+    fun stalePrefetchedSnapshotStillRechecksProviderBeforeInsert() {
+        RestoreApplierProvider.addExisting(7, "SENDER", "synthetic", 1234, 1)
+        val result = applier.apply(
+            work,
+            row,
+            listOf(row),
+            isRead = true,
+            dateSent = null,
+            prefetchedSnapshot = emptyList(),
+        )
+        assertThat(result).isEqualTo(SmsProviderRestoreApplier.Result.Existing(7, 1))
+        assertThat(RestoreApplierProvider.rows).hasSize(1)
+        assertThat(journal.entry(work, row.id)).isNull()
+    }
+
+    @Test
     fun providerCommitThenExceptionRequiresReviewWithoutRetry() {
         RestoreApplierProvider.commitThenThrow = true
         assertThat(applier.apply(work, row, listOf(row), true, null))
