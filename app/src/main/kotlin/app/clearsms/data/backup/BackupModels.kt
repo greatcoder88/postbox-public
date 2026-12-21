@@ -63,6 +63,10 @@ data class MessageBackup(
     /** Source-device subscription id; never assume it identifies a SIM on another phone. */
     val sourceSubscriptionId: Int? = null,
     val sourceDateSent: Long? = null,
+    /** Local app state is a hint only; older restores may have defaulted it. */
+    val appOutgoingHint: Boolean? = null,
+    /** Source-device id retained as a hint, never applied on another phone. */
+    val appSubscriptionIdHint: Int? = null,
 )
 
 @Serializable
@@ -178,6 +182,8 @@ internal fun MessageEntity.toBackup(metadata: SmsBackupMetadataLookup.Metadata? 
         metadata?.type,
         metadata?.subscriptionId,
         metadata?.dateSent,
+        isOutgoing,
+        subscriptionId?.takeIf { it >= 0 },
     )
 
 internal fun MessageBackup.toEntity(issues: RestoreIssues) =
