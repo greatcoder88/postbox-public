@@ -27,8 +27,8 @@ internal class SmsProviderRestoreApplier(
     }
 
     /**
-     * The caller supplies the complete backup batch so equal backup rows are
-     * not treated as independent unique messages. A pending journal entry
+     * The caller supplies every backup row sharing this exact key, so equal
+     * rows are not treated as independent unique messages. A pending entry
      * cannot be retried automatically after interruption.
      */
     internal fun apply(
@@ -38,12 +38,12 @@ internal class SmsProviderRestoreApplier(
         isRead: Boolean,
         dateSent: Long?,
     ): Result {
-        require(allBackupRows.count { it.id == row.id && it == row } == 1) { "Invalid backup item" }
+        require(allBackupRows.all { it.key == row.key } && allBackupRows.count { it.id == row.id && it == row } == 1) { "Invalid backup group" }
         if (!DefaultSmsAppHelper.isDefaultSmsApp(context)) throw IOException("PostBox is not the default SMS app")
         val previous = journal.entry(work, row.id)
         if (previous?.phase == SmsRestoreJournal.Phase.PENDING) return Result.ReviewRequired
 
-        val snapshot = SmsProviderSnapshot(context).read(allBackupRows.map { it.key })
+        val snapshot = SmsProviderSnapshot(context).read(listOf(row.key))
         if (previous != null) {
             val match = snapshot.singleOrNull {
                 it.id == previous.providerId && it.key == row.key &&
