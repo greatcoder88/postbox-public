@@ -12,6 +12,29 @@ import java.io.IOException
  * must not be logged or included in exception messages.
  */
 internal class SmsProviderSnapshot(private val context: Context) {
+    /**
+     * Check the whole provider visible to this app, not merely backup matches.
+     * Null cursors, missing columns and query failures never mean empty.
+     * This snapshot does not prevent another client from writing afterwards.
+     */
+    internal fun visibleStoreIsEmpty(): Boolean {
+        val cursor = try {
+            context.contentResolver.query(
+                Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID), null, null, null,
+            )
+        } catch (e: Exception) {
+            throw IOException("Could not inspect the Android SMS store", e)
+        } ?: throw IOException("Android SMS store is unavailable")
+        try {
+            cursor.use {
+                it.getColumnIndexOrThrow(Telephony.Sms._ID)
+                return !it.moveToFirst()
+            }
+        } catch (e: Exception) {
+            throw IOException("Could not inspect the Android SMS store", e)
+        }
+    }
+
     internal fun read(keys: Collection<SmsRestorePlanner.Key>): List<SmsRestorePlanner.ProviderRow> {
         if (keys.isEmpty()) return emptyList()
         val timestamps = keys.map { it.date }.distinct()
