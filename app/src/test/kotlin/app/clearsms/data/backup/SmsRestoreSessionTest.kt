@@ -101,15 +101,16 @@ class SmsRestoreSessionTest {
         assertThat(RestoreApplierProvider.rows).isEmpty()
     }
 
-    @Test fun providerInventingSimStopsForReviewWithoutLinkingFalseSim() = runBlocking {
+    @Test fun providerInventingSimContinuesAndCountsUnverifiedAttribution() = runBlocking {
         RestoreApplierProvider.overrideSubscription = true
-        val result = SmsRestoreSession(context, db, journal).apply(work, listOf(backup(100, 1000, 1)))
-        assertThat(result.needsReview).isTrue()
-        assertThat(result.linked).isEqualTo(0)
-        assertThat(result.providerAssignedSim).isEqualTo(1)
-        assertThat(result.unfinishedJournalRows).hasSize(1)
-        assertThat(RestoreApplierProvider.rows).hasSize(1)
-        assertThat(db.messageDao().getAll()).isEmpty()
+        val messages = listOf(backup(100, 1000, 1), backup(101, 2000, 2))
+        val result = SmsRestoreSession(context, db, journal).apply(work, messages)
+        assertThat(result.needsReview).isFalse()
+        assertThat(result.linked).isEqualTo(2)
+        assertThat(result.providerAssignedSim).isEqualTo(2)
+        assertThat(result.unfinishedJournalRows).isEmpty()
+        assertThat(RestoreApplierProvider.rows).hasSize(2)
+        assertThat(db.messageDao().getAll().map { it.subscriptionId }).containsExactly(null, null)
     }
 
     @Test fun uncertainProviderCommitIsNeverRepeated() = runBlocking {
