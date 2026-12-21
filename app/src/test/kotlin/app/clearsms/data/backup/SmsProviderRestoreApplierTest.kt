@@ -46,7 +46,10 @@ class SmsProviderRestoreApplierTest {
     fun tearDown() {
         journal.close()
         context.deleteDatabase("sms-restore-journal.db")
-        shadowOf(context.getSystemService(RoleManager::class.java)).removeHeldRole(RoleManager.ROLE_SMS)
+        val roleManager = context.getSystemService(RoleManager::class.java)
+        if (roleManager.isRoleHeld(RoleManager.ROLE_SMS)) {
+            shadowOf(roleManager).removeHeldRole(RoleManager.ROLE_SMS)
+        }
     }
 
     @Test
