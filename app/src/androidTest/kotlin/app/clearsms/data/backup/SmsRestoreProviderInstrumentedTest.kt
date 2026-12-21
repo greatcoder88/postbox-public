@@ -130,38 +130,30 @@ class SmsRestoreProviderInstrumentedTest {
         assertThat(outcome.unknownDirection).isEqualTo(1)
         assertThat(outcome.deferredBackupIds).contains(3L)
 
-        // If the AOSP provider kept INVALID_SUBSCRIPTION_ID (-1), restore completes
-        // cleanly with both messages visible in provider and Room and no duplicates on retry.
-        // If the AOSP provider silently overrode sub_id with a default SIM (>= 0),
-        // SmsRestoreSession must halt for review without writing a guessed SIM into Room.
-        val firstRowSub = providerRows.firstOrNull()?.second
-        if (firstRowSub != null && firstRowSub >= 0) {
-            Log.w(tag, "AOSP provider overrode INVALID_SUBSCRIPTION_ID with sub_id=$firstRowSub")
-            assertThat(outcome.needsReview).isTrue()
-            assertThat(db.messageDao().getAll()).isEmpty()
-        } else {
-            assertThat(firstRowSub == null || firstRowSub == SubscriptionManager.INVALID_SUBSCRIPTION_ID).isTrue()
-            assertThat(outcome.needsReview).isFalse()
-            assertThat(outcome.linked).isEqualTo(2)
-            assertThat(outcome.inserted).isEqualTo(2)
-            assertThat(providerRows).hasSize(2)
-            assertThat(providerRows.map { it.first }).containsExactly(
-                Telephony.Sms.MESSAGE_TYPE_INBOX,
-                Telephony.Sms.MESSAGE_TYPE_SENT,
-            ).inOrder()
-            assertThat(db.messageDao().getById(outcome.localIds.getValue(1L))!!.isOutgoing).isFalse()
-            assertThat(db.messageDao().getById(outcome.localIds.getValue(2L))!!.isOutgoing).isTrue()
-            assertThat(db.messageDao().getById(outcome.localIds.getValue(1L))!!.subscriptionId).isNull()
-            assertThat(db.messageDao().getById(outcome.localIds.getValue(2L))!!.subscriptionId).isNull()
+        // Continue even if a provider assigns a SIM; count every unverified
+        // assignment and never copy it into Room during this restore.
+        assertThat(outcome.needsReview).isFalse()
+        assertThat(outcome.linked).isEqualTo(2)
+        assertThat(outcome.inserted).isEqualTo(2)
+        assertThat(providerRows).hasSize(2)
+        assertThat(outcome.providerAssignedSim)
+            .isEqualTo(providerRows.count { it.second != null && it.second!! >= 0 })
+        assertThat(providerRows.map { it.first }).containsExactly(
+            Telephony.Sms.MESSAGE_TYPE_INBOX,
+            Telephony.Sms.MESSAGE_TYPE_SENT,
+        ).inOrder()
+        assertThat(db.messageDao().getById(outcome.localIds.getValue(1L))!!.isOutgoing).isFalse()
+        assertThat(db.messageDao().getById(outcome.localIds.getValue(2L))!!.isOutgoing).isTrue()
+        assertThat(db.messageDao().getById(outcome.localIds.getValue(1L))!!.subscriptionId).isNull()
+        assertThat(db.messageDao().getById(outcome.localIds.getValue(2L))!!.subscriptionId).isNull()
 
-            // Repeat restore must not duplicate provider or Room rows.
-            val retry = session.apply(work, messages)
-            assertThat(retry.needsReview).isFalse()
-            assertThat(retry.inserted).isEqualTo(0)
-            assertThat(retry.linked).isEqualTo(2)
-            assertThat(queryTestRows()).hasSize(2)
-            assertThat(db.messageDao().getAll()).hasSize(2)
-        }
+        // Repeat restore must not duplicate provider or Room rows.
+        val retry = session.apply(work, messages)
+        assertThat(retry.needsReview).isFalse()
+        assertThat(retry.inserted).isEqualTo(0)
+        assertThat(retry.linked).isEqualTo(2)
+        assertThat(queryTestRows()).hasSize(2)
+        assertThat(db.messageDao().getAll()).hasSize(2)
     }
 
     @Test
