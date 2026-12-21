@@ -238,10 +238,13 @@ class DriveBackupActivity : ComponentActivity() {
         }
         restorePendingAuthorization(savedInstanceState)
         hasRecovery = backup.hasRecovery()
-        restoreNeedsRecovery = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE).getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
+        val safetyPrefs = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE)
+        restoreNeedsRecovery = safetyPrefs.getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
         if (restoreNeedsRecovery) {
             status = getString(R.string.drive_restore_blocked_backup)
-            restoreStatus = getString(R.string.drive_backup_partial)
+            val savedReason = safetyPrefs.getString(DriveRestoreWorker.KEY_ERROR_REASON, null)
+            val base = getString(R.string.drive_backup_partial)
+            restoreStatus = if (!savedReason.isNullOrBlank()) "$base ($savedReason)" else base
         }
         WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData(DriveBackupWorker.MANUAL_WORK_NAME)
             .observe(this) { infos ->

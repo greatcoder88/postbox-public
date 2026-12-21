@@ -151,9 +151,17 @@ internal class SmsRestoreSession(
                     SmsProviderRestoreApplier.Result.ReviewRequired ->
                         return@withRestore outcome(needsReview = true)
                 }
-                // Re-read after the insert: do not link stale, missing or multiple
-                // matching provider rows, and obtain the CURRENT phone's SIM id.
-                val matching = SmsProviderSnapshot(context).read(listOf(row.key)).filter { it.key == row.key }
+                // Avoid 16,000 redundant per-row IPC queries for already-existing
+                // rows found in the batched snapshot; still verify live after any
+                // insert/resume or if an existing match arrived after the prefetch.
+                val matching =
+                    if (result is SmsProviderRestoreApplier.Result.Existing) {
+                        prefetchedByBodyDate[row.key.body to row.key.date].orEmpty()
+                            .filter { it.key == row.key }
+                            .ifEmpty { SmsProviderSnapshot(context).read(listOf(row.key)).filter { it.key == row.key } }
+                    } else {
+                        SmsProviderSnapshot(context).read(listOf(row.key)).filter { it.key == row.key }
+                    }
                 val verified = matching.singleOrNull()?.takeIf { it.id == providerId && it.type == providerType }
                     ?: return@withRestore outcome(needsReview = true)
                 // If the OEM provider silently assigned a default SIM to a row

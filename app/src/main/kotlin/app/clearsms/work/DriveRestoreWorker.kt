@@ -132,10 +132,15 @@ class DriveRestoreWorker @AssistedInject constructor(
             }
         } catch (e: CancellationException) {
             // WorkManager can restart this worker. Keep staged input and the original recovery copy.
+            safety.edit().putString(KEY_ERROR_REASON, sanitizeThrowable(e, prefix = "Cancelled")).commit()
+            throw e
+        } catch (e: Error) {
+            val reason = sanitizeThrowable(e)
+            safety.edit().putString(KEY_ERROR_REASON, reason).commit()
             throw e
         } catch (e: Exception) {
             val recoveryRequired = safety.getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
-            val reason = sanitizeError(e)
+            val reason = sanitizeThrowable(e)
             safety.edit().putString(KEY_ERROR_REASON, reason).commit()
             // This worker returns terminal failure; the separate recovery copy is retained.
             backup.deletePendingRestore(id)
@@ -147,8 +152,8 @@ class DriveRestoreWorker @AssistedInject constructor(
         }
     }
 
-    private fun sanitizeError(error: Exception): String {
-        val name = error.javaClass.simpleName.ifBlank { "Error" }
+    private fun sanitizeThrowable(error: Throwable, prefix: String? = null): String {
+        val name = prefix ?: error.javaClass.simpleName.ifBlank { "Error" }
         val detail = error.message?.replace(Regex("[\\r\\n]+"), " ")?.trim().orEmpty()
         return if (detail.isEmpty()) name else "$name: ${detail.take(160)}"
     }
