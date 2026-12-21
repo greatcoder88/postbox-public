@@ -62,4 +62,33 @@ class SmsRestoreJournalTest {
         assertThrows(IllegalArgumentException::class.java) { journal.begin(work, 0) }
         assertThrows(IllegalArgumentException::class.java) { journal.markApplied(work, 42, -1) }
     }
+
+    @Test
+    fun reportsEntriesAndPhaseCountsWithoutCrossWorkLeakage() {
+        val other = UUID.fromString("1730e66a-408b-40ac-8031-1018d2cc7a68")
+        journal.begin(work, 10)
+        journal.begin(work, 20)
+        journal.markApplied(work, 20, 200)
+        journal.begin(work, 30)
+        journal.markApplied(work, 30, 300)
+        journal.markLinked(work, 30)
+        journal.begin(other, 99)
+
+        assertThat(journal.entriesForWork(work)).containsExactly(
+            SmsRestoreJournal.Record(10, SmsRestoreJournal.Phase.PENDING, null),
+            SmsRestoreJournal.Record(20, SmsRestoreJournal.Phase.APPLIED, 200),
+            SmsRestoreJournal.Record(30, SmsRestoreJournal.Phase.LINKED, 300),
+        ).inOrder()
+        assertThat(journal.countsByPhase(work)).containsExactly(
+            SmsRestoreJournal.Phase.PENDING, 1,
+            SmsRestoreJournal.Phase.APPLIED, 1,
+            SmsRestoreJournal.Phase.LINKED, 1,
+        )
+        assertThat(journal.hasUnfinishedWork(work)).isTrue()
+
+        journal.markApplied(work, 10, 100)
+        journal.markLinked(work, 10)
+        journal.markLinked(work, 20)
+        assertThat(journal.hasUnfinishedWork(work)).isFalse()
+    }
 }

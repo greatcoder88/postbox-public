@@ -21,7 +21,7 @@ internal class SmsProviderRestoreApplier(
 ) {
     internal sealed interface Result {
         data class Existing(val providerId: Long, val type: Int) : Result
-        data class Applied(val providerId: Long, val type: Int) : Result
+        data class Applied(val providerId: Long, val type: Int, val insertedNow: Boolean = false) : Result
         data class Linked(val providerId: Long, val type: Int) : Result
         data object ReviewRequired : Result
         data class Deferred(val reason: SmsRestorePlanner.Reason) : Result
@@ -31,6 +31,11 @@ internal class SmsProviderRestoreApplier(
      * The caller supplies every backup row sharing this exact key, so equal
      * rows are not treated as independent unique messages. A pending entry
      * cannot be retried automatically after interruption.
+     *
+     * [prefetchedSnapshot] may supply a batched read for fast path checks
+     * (such as already-existing or ambiguous rows). Before performing any
+     * provider insert, this method always performs a fresh targeted query so
+     * concurrent changes in the provider are never missed.
      */
     internal fun apply(
         work: UUID,
@@ -38,36 +43,56 @@ internal class SmsProviderRestoreApplier(
         allBackupRows: List<SmsRestorePlanner.BackupRow>,
         isRead: Boolean,
         dateSent: Long?,
+        prefetchedSnapshot: List<SmsRestorePlanner.ProviderRow>? = null,
     ): Result {
         require(allBackupRows.all { it.key == row.key } && allBackupRows.count { it.id == row.id && it == row } == 1) { "Invalid backup group" }
         if (!DefaultSmsAppHelper.isDefaultSmsApp(context)) throw IOException("PostBox is not the default SMS app")
         val previous = journal.entry(work, row.id)
         if (previous?.phase == SmsRestoreJournal.Phase.PENDING) return Result.ReviewRequired
 
-        val snapshot = SmsProviderSnapshot(context).read(listOf(row.key))
+        val initialSnapshot = prefetchedSnapshot ?: SmsProviderSnapshot(context).read(listOf(row.key))
         if (previous != null) {
-            val match = snapshot.singleOrNull {
+            val freshSnapshot = if (prefetchedSnapshot != null) {
+                SmsProviderSnapshot(context).read(listOf(row.key))
+            } else {
+                initialSnapshot
+            }
+            val match = freshSnapshot.singleOrNull {
                 it.id == previous.providerId && it.key == row.key &&
                     row.type != null && it.type == row.type
             } ?: return Result.ReviewRequired
             return if (previous.phase == SmsRestoreJournal.Phase.LINKED) {
                 Result.Linked(match.id, match.type)
             } else {
-                Result.Applied(match.id, match.type)
+                Result.Applied(match.id, match.type, insertedNow = false)
             }
         }
 
-        when (val decision = SmsRestorePlanner.plan(allBackupRows, snapshot)[row.id]
+        when (val decision = SmsRestorePlanner.plan(allBackupRows, initialSnapshot)[row.id]
             ?: throw IOException("SMS restore plan is incomplete")) {
             is SmsRestorePlanner.Decision.Matched -> return Result.Existing(decision.providerId, decision.type)
             is SmsRestorePlanner.Decision.Unresolved -> return Result.Deferred(decision.reason)
             is SmsRestorePlanner.Decision.Insert -> {
+                // Re-read the exact key group immediately before inserting when
+                // the initial decision came from a batched snapshot, so newly
+                // arrived or modified provider rows are still caught.
+                val liveDecision = if (prefetchedSnapshot != null) {
+                    val fresh = SmsProviderSnapshot(context).read(listOf(row.key))
+                    when (val rechecked = SmsRestorePlanner.plan(allBackupRows, fresh)[row.id]
+                        ?: throw IOException("SMS restore plan is incomplete")) {
+                        is SmsRestorePlanner.Decision.Matched -> return Result.Existing(rechecked.providerId, rechecked.type)
+                        is SmsRestorePlanner.Decision.Unresolved -> return Result.Deferred(rechecked.reason)
+                        is SmsRestorePlanner.Decision.Insert -> rechecked
+                    }
+                } else {
+                    decision
+                }
                 // Provider reads and writes cannot be made atomic with Room or
                 // other messaging clients. Caller must serialize this operation
-                // with app import/receive paths and surface recovery uncertainty.
+                // with app import paths and surface recovery uncertainty.
                 if (!DefaultSmsAppHelper.isDefaultSmsApp(context)) throw IOException("PostBox is not the default SMS app")
                 if (!journal.begin(work, row.id)) return Result.ReviewRequired
-                val uri = if (decision.type == Telephony.Sms.MESSAGE_TYPE_INBOX) {
+                val uri = if (liveDecision.type == Telephony.Sms.MESSAGE_TYPE_INBOX) {
                     Telephony.Sms.Inbox.CONTENT_URI
                 } else {
                     Telephony.Sms.Sent.CONTENT_URI
@@ -97,7 +122,7 @@ internal class SmsProviderRestoreApplier(
                 }
                 // If this durable commit fails the journal remains PENDING.
                 journal.markApplied(work, row.id, providerId)
-                return Result.Applied(providerId, decision.type)
+                return Result.Applied(providerId, liveDecision.type, insertedNow = true)
             }
         }
     }

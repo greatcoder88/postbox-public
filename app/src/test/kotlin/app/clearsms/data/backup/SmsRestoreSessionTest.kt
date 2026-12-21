@@ -57,6 +57,9 @@ class SmsRestoreSessionTest {
         assertThat(first.linked).isEqualTo(2)
         assertThat(first.inserted).isEqualTo(1)
         assertThat(first.deferred).isEqualTo(1)
+        assertThat(first.unknownDirection).isEqualTo(1)
+        assertThat(first.deferredBackupIds).containsExactly(102L)
+        assertThat(first.unfinishedJournalRows).isEmpty()
         assertThat(first.needsReview).isFalse()
         assertThat(RestoreApplierProvider.rows).hasSize(2)
         val sent = db.messageDao().getById(first.localIds.getValue(101))!!
@@ -102,10 +105,27 @@ class SmsRestoreSessionTest {
         RestoreApplierProvider.commitThenThrow = true
         val session = SmsRestoreSession(context, db, journal)
         val messages = listOf(backup(100, 1000, 1))
-        assertThat(session.apply(work, messages).needsReview).isTrue()
+        val first = session.apply(work, messages)
+        assertThat(first.needsReview).isTrue()
+        assertThat(first.unfinishedJournalRows).containsExactly(
+            SmsRestoreJournal.Record(100, SmsRestoreJournal.Phase.PENDING, null),
+        )
         RestoreApplierProvider.commitThenThrow = false
         assertThat(session.apply(work, messages).needsReview).isTrue()
         assertThat(RestoreApplierProvider.rows).hasSize(1)
         assertThat(db.messageDao().getAll()).isEmpty()
+    }
+
+    @Test fun resumingAppliedRowLinksWithoutDoubleCountingInsert() = runBlocking {
+        RestoreApplierProvider.addExisting(5, "SENDER", "synthetic", 2000, 2)
+        journal.begin(work, 101)
+        journal.markApplied(work, 101, 5)
+        val result = SmsRestoreSession(context, db, journal).apply(work, listOf(backup(101, 2000, 2)))
+        assertThat(result.needsReview).isFalse()
+        assertThat(result.linked).isEqualTo(1)
+        assertThat(result.inserted).isEqualTo(0)
+        assertThat(result.unfinishedJournalRows).isEmpty()
+        assertThat(journal.entry(work, 101))
+            .isEqualTo(SmsRestoreJournal.Entry(SmsRestoreJournal.Phase.LINKED, 5))
     }
 }

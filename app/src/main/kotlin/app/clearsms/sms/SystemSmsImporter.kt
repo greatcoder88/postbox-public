@@ -2,6 +2,7 @@ package app.clearsms.sms
 
 import android.content.Context
 import android.provider.Telephony
+import app.clearsms.data.backup.SmsRestoreCoordinator
 import app.clearsms.data.db.MessageEntity
 import app.clearsms.data.repository.ImportedSmsRow
 import app.clearsms.data.repository.MessageRepositoryImpl
@@ -113,6 +114,12 @@ class SystemSmsImporter
          */
         suspend fun importAll(onProgress: suspend (imported: Int, total: Int) -> Unit = { _, _ -> }): ImportResult =
             withContext(ioDispatcher) {
+                if (SmsRestoreCoordinator.isRestoreActive()) {
+                    // Never race an active restore: persistImportedPage deletes
+                    // blocked-sender rows from the provider. Leave the checkpoint
+                    // untouched so a later catch-up import resumes cleanly.
+                    return@withContext ImportResult(0, emptyList(), 0, initialRun = false)
+                }
                 val checkpoint = checkpointStore.get()
                 val remaining = countRemaining(checkpoint.lastSystemSmsId)
                 val total = checkpoint.processedCount + remaining
@@ -174,7 +181,10 @@ class SystemSmsImporter
                                     }
                                 }.awaitAll()
                         }
-                    val insertedEntities = repository.persistImportedPage(rows)
+                    val insertedEntities =
+                        SmsRestoreCoordinator.tryWithImportPage {
+                            repository.persistImportedPage(rows)
+                        } ?: break
                     inserted += insertedEntities.size
                     if (watermark != null) {
                         for (entity in insertedEntities) {

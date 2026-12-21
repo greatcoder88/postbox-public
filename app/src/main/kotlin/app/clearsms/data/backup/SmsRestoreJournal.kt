@@ -19,6 +19,7 @@ internal class SmsRestoreJournal(context: Context) :
 
     internal enum class Phase { PENDING, APPLIED, LINKED }
     internal data class Entry(val phase: Phase, val providerId: Long?)
+    internal data class Record(val backupId: Long, val phase: Phase, val providerId: Long?)
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -83,4 +84,46 @@ internal class SmsRestoreJournal(context: Context) :
             check((phase == Phase.PENDING) == (providerId == null)) { "Invalid SMS restore journal state" }
             Entry(phase, providerId)
         }
+
+    /**
+     * Lists every journaled row for [work] without reading any SMS content.
+     * Callers use this to report partial or interrupted restores for review.
+     */
+    internal fun entriesForWork(work: UUID): List<Record> =
+        readableDatabase.query(
+            "restore_items", arrayOf("backup_id", "phase", "provider_id"),
+            "work_id = ?", arrayOf(work.toString()),
+            null, null, "backup_id ASC",
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val backupId = cursor.getLong(0)
+                    val phase = Phase.valueOf(cursor.getString(1))
+                    val providerId = if (cursor.isNull(2)) null else cursor.getLong(2)
+                    check((phase == Phase.PENDING) == (providerId == null)) { "Invalid SMS restore journal state" }
+                    add(Record(backupId, phase, providerId))
+                }
+            }
+        }
+
+    /** Returns counts per phase for [work]; empty when nothing has been journaled. */
+    internal fun countsByPhase(work: UUID): Map<Phase, Int> {
+        val counts = mutableMapOf<Phase, Int>()
+        readableDatabase.rawQuery(
+            "SELECT phase, COUNT(*) FROM restore_items WHERE work_id = ? GROUP BY phase",
+            arrayOf(work.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                counts[Phase.valueOf(cursor.getString(0))] = cursor.getInt(1)
+            }
+        }
+        return counts
+    }
+
+    /** True when any row in [work] is still PENDING or APPLIED (not yet LINKED). */
+    internal fun hasUnfinishedWork(work: UUID): Boolean =
+        readableDatabase.rawQuery(
+            "SELECT 1 FROM restore_items WHERE work_id = ? AND phase != ? LIMIT 1",
+            arrayOf(work.toString(), Phase.LINKED.name),
+        ).use { cursor -> cursor.moveToFirst() }
 }
