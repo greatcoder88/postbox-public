@@ -118,7 +118,7 @@ class SmsRestoreJournalTest {
         old.execSQL("CREATE TABLE restore_items (work_id TEXT NOT NULL, backup_id INTEGER NOT NULL, " +
             "phase TEXT NOT NULL, provider_id INTEGER, PRIMARY KEY(work_id, backup_id))")
         old.execSQL("INSERT INTO restore_items(work_id, backup_id, phase) VALUES (?, ?, ?)",
-            arrayOf(work.toString(), 42, "PENDING"))
+            arrayOf<Any>(work.toString(), 42, "PENDING"))
         old.version = 1
         old.close()
         journal = SmsRestoreJournal(context)
