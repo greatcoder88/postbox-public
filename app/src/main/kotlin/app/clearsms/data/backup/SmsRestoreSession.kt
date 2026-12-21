@@ -189,16 +189,18 @@ internal class SmsRestoreSession(
                     }
                 val verified = matching.singleOrNull()?.takeIf { it.id == providerId && it.type == providerType }
                     ?: return@withRestore outcome(needsReview = true)
-                // A provider that ignored INVALID_SUBSCRIPTION_ID may expose
-                // a false SIM in other apps. Keep the journal for review and
-                // do not report a successful link or silently accept it.
+                // Preserve messages when an OEM provider overrides unknown SIM.
+                // Surface the count: Android and other apps may still display its
+                // unverified SIM. Do not copy the value into Room during restore.
                 val wasRestoredInsert = result is SmsProviderRestoreApplier.Result.Applied ||
                     result is SmsProviderRestoreApplier.Result.Linked
-                if (wasRestoredInsert && verified.subscriptionId != null) {
-                    providerAssignedSim++
-                    return@withRestore outcome(needsReview = true)
-                }
-                val linkSubscriptionId = verified.subscriptionId
+                val linkSubscriptionId =
+                    if (wasRestoredInsert && verified.subscriptionId != null) {
+                        providerAssignedSim++
+                        null
+                    } else {
+                        verified.subscriptionId
+                    }
                 when (val local = linker.link(
                     message, providerId, providerType, verified.threadId, linkSubscriptionId,
                 )) {
