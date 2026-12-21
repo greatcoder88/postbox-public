@@ -64,6 +64,17 @@ class SmsProviderRestoreApplierTest {
     }
 
     @Test
+    fun restoresSentTimestampWithoutDispatchingMessage() {
+        val sent = SmsRestorePlanner.BackupRow(2, key, 2)
+        assertThat(applier.apply(work, sent, listOf(sent), true, 1200))
+            .isEqualTo(SmsProviderRestoreApplier.Result.Applied(1, 2))
+        val saved = RestoreApplierProvider.rows.single()
+        assertThat(saved.getAsInteger(Telephony.Sms.TYPE)).isEqualTo(2)
+        assertThat(saved.getAsLong(Telephony.Sms.DATE_SENT)).isEqualTo(1200)
+        assertThat(saved.getAsInteger(Telephony.Sms.SUBSCRIPTION_ID)).isEqualTo(-1)
+    }
+
+    @Test
     fun existingSmsIsNotReinsertedAndUnknownDirectionIsDeferred() {
         RestoreApplierProvider.addExisting(1, "SENDER", "synthetic", 1234, 1)
         assertThat(applier.apply(work, row, listOf(row), true, null))
