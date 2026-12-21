@@ -1003,6 +1003,7 @@
     <string name="drive_restore_can_leave">You can leave this screen. If Android interrupts the restore after data changes begin, review the recovery copy before retrying.</string>
     <string name="drive_restore_summary">Last restore: %1$d messages and %2$d settings applied.</string>
     <string name="drive_restore_summary_provider">Last restore: %1$d messages (%2$d added to SMS store), %3$d deferred (%4$d unknown direction), %5$d settings applied.</string>
+    <string name="drive_restore_progress">Restoring messages: %1$d of %2$d (%3$d added to SMS store, %4$d deferred)</string>
     <string name="drive_restore_provider_sim_note">Your phone assigned a default SIM to %1$d restored messages; PostBox left their SIM as unknown.</string>
     <string name="drive_restore_needs_review">Restore paused for review (%1$d linked, %2$d added to SMS store, %3$d deferred). Your recovery copy is kept. Do not uninstall the app.</string>
     <string name="drive_restore_view_details">View restore details</string>

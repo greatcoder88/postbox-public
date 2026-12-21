@@ -59,7 +59,15 @@ class DriveRestoreWorker @AssistedInject constructor(
                 if (unfinished && !requestedRecovery) throw IOException("Recover the interrupted restore before starting another")
                 val preserve = unfinished || requestedRecovery
                 val useSmsProvider = !preserve && DefaultSmsAppHelper.isDefaultSmsApp(context)
-                val outcome = backup.restore(preview, preserveRecovery = preserve, workId = id, restoreSmsProvider = useSmsProvider, afterImport = { finished ->
+                val outcome = backup.restore(preview, preserveRecovery = preserve, workId = id, restoreSmsProvider = useSmsProvider, onProgress = { progress ->
+                    setProgress(workDataOf(
+                        KEY_STAGE to "restoring",
+                        KEY_PROGRESS_CURRENT to progress.processed,
+                        KEY_PROGRESS_TOTAL to progress.total,
+                        KEY_PROVIDER_INSERTED to progress.inserted,
+                        KEY_SMS_DEFERRED to progress.deferred,
+                    ))
+                }, afterImport = { finished ->
                     if (!safety.edit().putBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
                         .remove("unfinished_id")
                         .putString("completed_id", id.toString())
@@ -156,6 +164,8 @@ class DriveRestoreWorker @AssistedInject constructor(
         const val WORK_NAME = "drive_restore_manual"
         const val KEY_PRESERVE_RECOVERY = "preserve_recovery"
         const val KEY_STAGE = "stage"
+        const val KEY_PROGRESS_CURRENT = "progress_current"
+        const val KEY_PROGRESS_TOTAL = "progress_total"
         const val KEY_MESSAGES = "messages"
         const val KEY_SETTINGS = "settings"
         const val KEY_SKIPPED = "skipped"

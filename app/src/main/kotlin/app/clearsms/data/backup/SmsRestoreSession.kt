@@ -14,6 +14,14 @@ internal class SmsRestoreSession(
     private val database: ClearSmsDatabase,
     private val journal: SmsRestoreJournal,
 ) {
+    internal data class Progress(
+        val processed: Int,
+        val total: Int,
+        val linked: Int,
+        val inserted: Int,
+        val deferred: Int,
+    )
+
     internal data class Outcome(
         val linked: Int,
         val inserted: Int,
@@ -31,7 +39,11 @@ internal class SmsRestoreSession(
         val providerAssignedSim: Int = 0,
     )
 
-    internal suspend fun apply(work: UUID, messages: List<MessageBackup>): Outcome =
+    internal suspend fun apply(
+        work: UUID,
+        messages: List<MessageBackup>,
+        onProgress: suspend (Progress) -> Unit = {},
+    ): Outcome =
         SmsRestoreCoordinator.withRestore {
             require(messages.all { it.id > 0 }) { "Invalid backup row id" }
             require(messages.map { it.id }.distinct().size == messages.size) { "Duplicate backup row id" }
@@ -61,6 +73,16 @@ internal class SmsRestoreSession(
             var deferred = 0
             var unknownDirection = 0
             var providerAssignedSim = 0
+            val totalRows = rows.size
+            if (totalRows > 0) {
+                onProgress(Progress(0, totalRows, 0, 0, 0))
+            }
+
+            suspend fun emitProgress(processed: Int) {
+                if (processed == 1 || processed == totalRows || processed % 25 == 0) {
+                    onProgress(Progress(processed, totalRows, linked, inserted, deferred))
+                }
+            }
 
             fun outcome(needsReview: Boolean): Outcome = Outcome(
                 linked = linked,
@@ -75,7 +97,8 @@ internal class SmsRestoreSession(
                 providerAssignedSim = providerAssignedSim,
             )
 
-            for (row in rows) {
+            for ((index, row) in rows.withIndex()) {
+                val processed = index + 1
                 val message = byId.getValue(row.id)
                 // Format-1 rows lack a reliable SMS/MMS discriminator as well as
                 // direction. Never turn a legacy MMS or unknown direction into SMS.
@@ -83,6 +106,7 @@ internal class SmsRestoreSession(
                     deferred++
                     deferredIds.add(row.id)
                     if (row.type == null) unknownDirection++
+                    emitProgress(processed)
                     continue
                 }
                 // Check local tombstones and collisions before any provider write.
@@ -121,6 +145,7 @@ internal class SmsRestoreSession(
                         deferred++
                         deferredIds.add(row.id)
                         if (result.reason == SmsRestorePlanner.Reason.UNKNOWN_DIRECTION) unknownDirection++
+                        emitProgress(processed)
                         continue
                     }
                     SmsProviderRestoreApplier.Result.ReviewRequired ->
@@ -155,6 +180,7 @@ internal class SmsRestoreSession(
                     RoomSmsRestoreLinker.Result.ReviewRequired ->
                         return@withRestore outcome(needsReview = true)
                 }
+                emitProgress(processed)
             }
             outcome(needsReview = false)
         }

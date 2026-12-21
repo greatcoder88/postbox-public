@@ -255,6 +255,7 @@ class BackupManager(
     suspend fun importFromWithSmsProvider(
         input: InputStream,
         workId: UUID,
+        onProgress: suspend (SmsRestoreSession.Progress) -> Unit = {},
     ): RestoreResult {
         val appContext = checkNotNull(context) { "Android context is required for SMS provider restore" }
         val document =
@@ -275,7 +276,7 @@ class BackupManager(
 
         val smsOutcome =
             SmsRestoreJournal(appContext).use { journal ->
-                SmsRestoreSession(appContext, database, journal).apply(workId, document.messages)
+                SmsRestoreSession(appContext, database, journal).apply(workId, document.messages, onProgress)
             }
         val mergeOutcome = RestoreRelationshipMerger(database).merge(document, smsOutcome.localIds)
         if (mergeOutcome.rulesMerged > 0) {
