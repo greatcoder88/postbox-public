@@ -91,4 +91,23 @@ class SmsRestoreJournalTest {
         journal.markLinked(work, 20)
         assertThat(journal.hasUnfinishedWork(work)).isFalse()
     }
+    @Test
+    fun emptyBaselineIsDurableAndCannotBeChangedOnRetry() {
+        assertThat(journal.recordEmptyBaseline(work, true)).isTrue()
+        journal.begin(work, 42)
+        journal.close()
+        journal = SmsRestoreJournal(context)
+        assertThat(journal.recordEmptyBaseline(work, false)).isTrue()
+        assertThat(journal.entry(work, 42)?.phase).isEqualTo(SmsRestoreJournal.Phase.PENDING)
+    }
+
+    @Test
+    fun populatedOrAlreadyStartedWorkCannotBecomeEmptyBaseline() {
+        val other = UUID.fromString("1730e66a-408b-40ac-8031-1018d2cc7a68")
+        assertThat(journal.recordEmptyBaseline(work, false)).isFalse()
+        assertThat(journal.recordEmptyBaseline(work, true)).isFalse()
+        journal.begin(other, 42)
+        assertThat(journal.recordEmptyBaseline(other, true)).isFalse()
+    }
+
 }
