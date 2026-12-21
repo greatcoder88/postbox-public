@@ -80,7 +80,8 @@ internal class SmsRestoreSession(
                 ?: return Outcome(linked, inserted, deferred, true, targetIds.toMap())
             // On an insert, a provider that silently assigns a SIM would
             // fabricate attribution. Stop for review instead of accepting it.
-            if (result is SmsProviderRestoreApplier.Result.Applied && verified.subscriptionId != null) {
+            if ((result is SmsProviderRestoreApplier.Result.Applied || result is SmsProviderRestoreApplier.Result.Linked) &&
+                verified.subscriptionId != null) {
                 return Outcome(linked, inserted, deferred, true, targetIds.toMap())
             }
             when (val local = linker.link(
