@@ -30,6 +30,7 @@ class SmsRestoreSessionTest {
         journal = SmsRestoreJournal(context)
         RestoreApplierProvider.rows.clear()
         RestoreApplierProvider.commitThenThrow = false
+        RestoreApplierProvider.overrideSubscription = false
         Robolectric.setupContentProvider(RestoreApplierProvider::class.java, "sms")
         shadowOf(context.getSystemService(RoleManager::class.java)).addHeldRole(RoleManager.ROLE_SMS)
     }
@@ -65,6 +66,14 @@ class SmsRestoreSessionTest {
         assertThat(second.deferred).isEqualTo(1)
         assertThat(RestoreApplierProvider.rows).hasSize(2)
         assertThat(db.messageDao().getAll()).hasSize(2)
+    }
+
+    @Test fun providerInventingSimStopsForReview() = runBlocking {
+        RestoreApplierProvider.overrideSubscription = true
+        val result = SmsRestoreSession(context, db, journal).apply(work, listOf(backup(100, 1000, 1)))
+        assertThat(result.needsReview).isTrue()
+        assertThat(db.messageDao().getAll()).isEmpty()
+        assertThat(RestoreApplierProvider.rows).hasSize(1)
     }
 
     @Test fun uncertainProviderCommitIsNeverRepeated() = runBlocking {
