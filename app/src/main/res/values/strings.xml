@@ -1004,7 +1004,7 @@
     <string name="drive_restore_summary">Last restore: %1$d messages and %2$d settings applied.</string>
     <string name="drive_restore_summary_provider">Last restore: %1$d messages (%2$d added to SMS store), %3$d deferred (%4$d unknown direction), %5$d settings applied.</string>
     <string name="drive_restore_progress">Restoring messages: %1$d of %2$d (%3$d added to SMS store, %4$d deferred)</string>
-    <string name="drive_restore_provider_sim_note">Your phone assigned a default SIM to %1$d restored messages; PostBox left their SIM as unknown.</string>
+    <string name="drive_restore_provider_sim_note">Your phone assigned a SIM to %1$d restored messages. The SIM shown in messaging apps may be inaccurate.</string>
     <string name="drive_restore_added_to_store">%1$d added to Android SMS store (existing messages kept intact).</string>
     <string name="drive_restore_deferred_title">%1$d skipped (left untouched)</string>
     <string name="drive_restore_deferred_note">These messages were not deleted or overwritten — PostBox left them alone because they could not be matched safely.</string>
