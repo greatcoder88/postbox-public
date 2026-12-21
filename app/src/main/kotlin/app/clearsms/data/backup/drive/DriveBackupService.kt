@@ -148,9 +148,9 @@ class DriveBackupService @Inject constructor(
         preview: Preview,
         preserveRecovery: Boolean = false,
         afterImport: suspend (RestoreOutcome) -> Unit = {},
-        beforeImport: suspend () -> Unit = {},
         workId: UUID? = null,
         restoreSmsProvider: Boolean = false,
+        beforeImport: suspend () -> Unit = {},
     ): RestoreOutcome = uploadLock.withLock {
         // Revalidate right before mutation; the UI may have held the preview for a while.
         backupManager.validateFrom(preview.messages.inputStream())
