@@ -70,6 +70,16 @@ class SmsRestoreSessionTest {
         assertThat(db.messageDao().getAll()).hasSize(2)
     }
 
+    @Test fun ambiguousDuplicateBackupRowsAreNotWritten() = runBlocking {
+        val result = SmsRestoreSession(context, db, journal).apply(
+            work, listOf(backup(100, 1000, 1), backup(101, 1000, 1)),
+        )
+        assertThat(result.deferred).isEqualTo(2)
+        assertThat(result.linked).isEqualTo(0)
+        assertThat(RestoreApplierProvider.rows).isEmpty()
+        assertThat(db.messageDao().getAll()).isEmpty()
+    }
+
     @Test fun deletedLocalMessageIsNotInsertedIntoProvider() = runBlocking {
         db.messageDao().insert(MessageEntity(
             id = 0, threadId = 1, sender = "SENDER", normalizedSender = "SENDER",
