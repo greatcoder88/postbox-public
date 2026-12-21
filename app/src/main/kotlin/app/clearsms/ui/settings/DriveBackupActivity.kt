@@ -636,7 +636,13 @@ class DriveBackupActivity : ComponentActivity() {
                                             Text(stringResource(R.string.drive_ux_find_backup), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                                             Icon(Icons.Filled.ChevronRight, contentDescription = null)
                                         }
-                                        if (restoreNeedsRecovery) Text(stringResource(R.string.drive_backup_partial), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                                        if (restoreNeedsRecovery) {
+                                            Text(
+                                                restoreStatus.ifBlank { stringResource(R.string.drive_backup_partial) },
+                                                color = MaterialTheme.colorScheme.error,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                        }
                                         else if (restoreStatus.isNotBlank() && lastRestoreOutcome == null) Text(restoreStatus, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                                         val previous = lastRestoreOutcome
                                         if (previous != null && !restoreNeedsRecovery) {
