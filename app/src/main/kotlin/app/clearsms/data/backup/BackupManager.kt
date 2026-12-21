@@ -39,6 +39,8 @@ data class RestoreResult(
     val unknownDirection: Int = 0,
     /** True when restore stopped early or left unfinished journal rows requiring review. */
     val needsReview: Boolean = false,
+    /** Count of restored rows where the phone's SMS provider overrode -1 with a default SIM. */
+    val providerAssignedSim: Int = 0,
 )
 
 /**
@@ -307,6 +309,7 @@ class BackupManager(
             smsDeferred = smsOutcome.deferred,
             unknownDirection = smsOutcome.unknownDirection,
             needsReview = needsReview,
+            providerAssignedSim = smsOutcome.providerAssignedSim,
         )
     }
 

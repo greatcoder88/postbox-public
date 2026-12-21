@@ -225,7 +225,7 @@ class DriveSmsRestoreFlowTest {
     }
 
     @Test
-    fun providerSimOverrideFailsWorkerWithRecoveryGuardAndLeavesSettingsUntouched() = runBlocking {
+    fun providerSimOverrideCompletesWithUnknownSimAndReportsCount() = runBlocking {
         RestoreApplierProvider.overrideSubscription = true
         repo.setTheme(ThemeMode.DARK)
         val settingsBytes = ByteArrayOutputStream().also { settings.exportTo(it) }.toByteArray()
@@ -236,14 +236,17 @@ class DriveSmsRestoreFlowTest {
         service.savePendingRestore(id, preview)
 
         val result = worker(id).doWork()
-        assertThat(result).isInstanceOf(ListenableWorker.Result.Failure::class.java)
-        val data = (result as ListenableWorker.Result.Failure).outputData
-        assertThat(data.getBoolean(DriveRestoreWorker.KEY_RECOVERY_REQUIRED, false)).isTrue()
-        assertThat(data.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, false)).isTrue()
+        assertThat(result).isInstanceOf(ListenableWorker.Result.Success::class.java)
+        val data = (result as ListenableWorker.Result.Success).outputData
+        assertThat(data.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, true)).isFalse()
+        assertThat(data.getInt(DriveRestoreWorker.KEY_MESSAGES, -1)).isEqualTo(2)
+        assertThat(data.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, -1)).isEqualTo(2)
+        assertThat(data.getInt(DriveRestoreWorker.KEY_PROVIDER_ASSIGNED_SIM, -1)).isEqualTo(2)
+        assertThat(data.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, -1)).isEqualTo(1)
+        assertThat(db.messageDao().getAll().all { it.subscriptionId == null }).isTrue()
+        assertThat(repo.theme.first()).isEqualTo(ThemeMode.DARK)
         val safety = context.getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, Context.MODE_PRIVATE)
-        assertThat(safety.getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)).isTrue()
-        // Settings were not applied on top of a review-required provider restore.
-        assertThat(repo.theme.first()).isEqualTo(ThemeMode.LIGHT)
-        assertThat(service.hasRecovery()).isTrue()
+        assertThat(safety.getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, true)).isFalse()
+        assertThat(safety.getInt(DriveRestoreWorker.KEY_PROVIDER_ASSIGNED_SIM, -1)).isEqualTo(2)
     }
 }

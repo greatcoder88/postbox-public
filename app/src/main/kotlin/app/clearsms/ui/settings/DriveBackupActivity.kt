@@ -137,6 +137,7 @@ private data class RestoreUiOutcome(
     val smsDeferred: Int = 0,
     val unknownDirection: Int = 0,
     val needsReview: Boolean = false,
+    val providerAssignedSim: Int = 0,
 )
 
 /** In-progress integrated Drive backup screen. */
@@ -308,12 +309,13 @@ class DriveBackupActivity : ComponentActivity() {
                                 smsDeferred = saved.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, 0),
                                 unknownDirection = saved.getInt(DriveRestoreWorker.KEY_UNKNOWN_DIRECTION, 0),
                                 needsReview = saved.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, false),
+                                providerAssignedSim = saved.getInt(DriveRestoreWorker.KEY_PROVIDER_ASSIGNED_SIM, 0),
                             )
                             lastRestoreOutcome = result
                             restoreCompletedAt = saved.getLong(DriveRestoreWorker.KEY_COMPLETED_AT, 0L)
                             completedFromRecovery = saved.getBoolean(DriveRestoreWorker.KEY_COMPLETED_FROM_RECOVERY, false)
-                            restoreStatus =
-                                if (result.providerInserted > 0 || result.smsDeferred > 0) {
+                            val baseSummary =
+                                if (result.providerInserted > 0 || result.smsDeferred > 0 || result.providerAssignedSim > 0) {
                                     getString(
                                         R.string.drive_restore_summary_provider,
                                         result.messages,
@@ -324,6 +326,12 @@ class DriveBackupActivity : ComponentActivity() {
                                     )
                                 } else {
                                     getString(R.string.drive_restore_summary, result.messages, result.settings)
+                                }
+                            restoreStatus =
+                                if (result.providerAssignedSim > 0) {
+                                    "$baseSummary ${getString(R.string.drive_restore_provider_sim_note, result.providerAssignedSim)}"
+                                } else {
+                                    baseSummary
                                 }
                         } else {
                             restoreStatus = getString(if (restoreNeedsRecovery) R.string.drive_backup_partial else R.string.drive_restore_not_started)
@@ -351,13 +359,14 @@ class DriveBackupActivity : ComponentActivity() {
                             smsDeferred = output.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, 0),
                             unknownDirection = output.getInt(DriveRestoreWorker.KEY_UNKNOWN_DIRECTION, 0),
                             needsReview = output.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, false),
+                            providerAssignedSim = output.getInt(DriveRestoreWorker.KEY_PROVIDER_ASSIGNED_SIM, 0),
                         )
                         lastRestoreOutcome = result
                         val restorePrefs = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE)
                         restoreCompletedAt = if (restorePrefs.getString("completed_id", null) == work.id.toString()) restorePrefs.getLong(DriveRestoreWorker.KEY_COMPLETED_AT, 0L) else 0L
                         completedFromRecovery = restorePrefs.getBoolean(DriveRestoreWorker.KEY_COMPLETED_FROM_RECOVERY, false)
-                        restoreStatus =
-                            if (result.providerInserted > 0 || result.smsDeferred > 0) {
+                        val baseSummary =
+                            if (result.providerInserted > 0 || result.smsDeferred > 0 || result.providerAssignedSim > 0) {
                                 getString(
                                     R.string.drive_restore_summary_provider,
                                     result.messages,
@@ -368,6 +377,12 @@ class DriveBackupActivity : ComponentActivity() {
                                 )
                             } else {
                                 getString(R.string.drive_restore_summary, result.messages, result.settings)
+                            }
+                        restoreStatus =
+                            if (result.providerAssignedSim > 0) {
+                                "$baseSummary ${getString(R.string.drive_restore_provider_sim_note, result.providerAssignedSim)}"
+                            } else {
+                                baseSummary
                             }
                         if (prefs.getString("last_seen_restore_id", null) != work.id.toString()) restoreOutcome = result
                     } else {

@@ -27,6 +27,8 @@ internal class SmsRestoreSession(
         val deferredBackupIds: List<Long> = emptyList(),
         /** Journal rows still PENDING or APPLIED (not yet LINKED) after this run. */
         val unfinishedJournalRows: List<SmsRestoreJournal.Record> = emptyList(),
+        /** Count of inserted/resumed rows where the phone's SMS provider overrode -1 with a default SIM. */
+        val providerAssignedSim: Int = 0,
     )
 
     internal suspend fun apply(work: UUID, messages: List<MessageBackup>): Outcome =
@@ -58,6 +60,7 @@ internal class SmsRestoreSession(
             var inserted = 0
             var deferred = 0
             var unknownDirection = 0
+            var providerAssignedSim = 0
 
             fun outcome(needsReview: Boolean): Outcome = Outcome(
                 linked = linked,
@@ -69,6 +72,7 @@ internal class SmsRestoreSession(
                 deferredBackupIds = deferredIds.toList(),
                 unfinishedJournalRows = journal.entriesForWork(work)
                     .filter { it.phase != SmsRestoreJournal.Phase.LINKED },
+                providerAssignedSim = providerAssignedSim,
             )
 
             for (row in rows) {
@@ -127,14 +131,20 @@ internal class SmsRestoreSession(
                 val matching = SmsProviderSnapshot(context).read(listOf(row.key)).filter { it.key == row.key }
                 val verified = matching.singleOrNull()?.takeIf { it.id == providerId && it.type == providerType }
                     ?: return@withRestore outcome(needsReview = true)
-                // On an insert, a provider that silently assigns a SIM would
-                // fabricate attribution. Stop for review instead of accepting it.
-                if ((result is SmsProviderRestoreApplier.Result.Applied || result is SmsProviderRestoreApplier.Result.Linked) &&
-                    verified.subscriptionId != null) {
-                    return@withRestore outcome(needsReview = true)
-                }
+                // If the OEM provider silently assigned a default SIM to a row
+                // we inserted with INVALID_SUBSCRIPTION_ID, do not halt restore
+                // and do not copy that guessed SIM into PostBox's database.
+                val wasRestoredInsert = result is SmsProviderRestoreApplier.Result.Applied ||
+                    result is SmsProviderRestoreApplier.Result.Linked
+                val linkSubscriptionId =
+                    if (wasRestoredInsert && verified.subscriptionId != null) {
+                        providerAssignedSim++
+                        null
+                    } else {
+                        verified.subscriptionId
+                    }
                 when (val local = linker.link(
-                    message, providerId, providerType, verified.threadId, verified.subscriptionId,
+                    message, providerId, providerType, verified.threadId, linkSubscriptionId,
                 )) {
                     is RoomSmsRestoreLinker.Result.Linked -> {
                         if (result is SmsProviderRestoreApplier.Result.Applied) journal.markLinked(work, row.id)
