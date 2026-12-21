@@ -24,7 +24,9 @@ internal class RoomSmsRestoreLinker(private val database: ClearSmsDatabase) {
         providerId: Long,
         providerType: Int,
         providerThreadId: Long? = null,
+        verifiedProviderSubscriptionId: Int? = null,
     ): Result {
+        require(verifiedProviderSubscriptionId == null || verifiedProviderSubscriptionId >= 0)
         require(providerId > 0 && providerType in 1..2) { "Invalid provider SMS identity" }
         if (message.smsType != null && message.smsType != providerType) return Result.ReviewRequired
         val dao = database.messageDao()
@@ -34,6 +36,11 @@ internal class RoomSmsRestoreLinker(private val database: ClearSmsDatabase) {
                 return@withTransaction if (linked.matches(message) &&
                     linked.deletedAt == null && linked.isOutgoing == (providerType == 2)
                 ) {
+                    if (linked.subscriptionId != null && verifiedProviderSubscriptionId != null &&
+                        linked.subscriptionId != verifiedProviderSubscriptionId) return@withTransaction Result.ReviewRequired
+                    if (linked.subscriptionId == null && verifiedProviderSubscriptionId != null) {
+                        dao.update(linked.copy(subscriptionId = verifiedProviderSubscriptionId))
+                    }
                     Result.Linked(linked.id, false)
                 } else {
                     Result.ReviewRequired
@@ -47,9 +54,12 @@ internal class RoomSmsRestoreLinker(private val database: ClearSmsDatabase) {
                     candidate.systemMmsId != null || candidate.mmsStatus != null ||
                     candidate.mmsRecipients != null || candidate.attachmentKinds != null
                 ) return@withTransaction Result.ReviewRequired
+                if (candidate.subscriptionId != null && verifiedProviderSubscriptionId != null &&
+                    candidate.subscriptionId != verifiedProviderSubscriptionId) return@withTransaction Result.ReviewRequired
                 // Keep the current row's category, read state and user changes.
                 // Direction comes from the just-verified provider record.
-                dao.update(candidate.copy(systemSmsId = providerId, isOutgoing = providerType == 2))
+                dao.update(candidate.copy(systemSmsId = providerId, isOutgoing = providerType == 2,
+                    subscriptionId = candidate.subscriptionId ?: verifiedProviderSubscriptionId))
                 return@withTransaction Result.Linked(candidate.id, false)
             }
             val normalized = SenderNormalizer.normalize(message.sender)
@@ -63,7 +73,7 @@ internal class RoomSmsRestoreLinker(private val database: ClearSmsDatabase) {
                 isOutgoing = providerType == 2,
                 // Source subscription ids are device-local. The caller may
                 // only add SIM information after verifying the current provider.
-                subscriptionId = null,
+                subscriptionId = verifiedProviderSubscriptionId,
             )
             val inserted = dao.insertIgnore(entity)
             if (inserted != -1L) return@withTransaction Result.Linked(inserted, true)
