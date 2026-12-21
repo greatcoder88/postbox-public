@@ -28,13 +28,13 @@ class SmsDuplicateGroupPolicyTest {
             .isEqualTo(SmsDuplicateGroupPolicy.Decision.Review)
     }
 
-    @Test fun interruptedInsertsAndUnlinkedRowsCannotAdvanceOrClaimSuccess() {
+    @Test fun interruptedInsertsRequireReviewAndRecordedInsertsResumeLinking() {
         val pending = SmsDuplicateGroupPolicy.JournalItem(100, SmsDuplicateGroupPolicy.Phase.PENDING, null)
         val applied = SmsDuplicateGroupPolicy.JournalItem(100, SmsDuplicateGroupPolicy.Phase.APPLIED, 1)
         assertThat(SmsDuplicateGroupPolicy.decide(ids, emptyList(), listOf(pending), true))
             .isEqualTo(SmsDuplicateGroupPolicy.Decision.Review)
         assertThat(SmsDuplicateGroupPolicy.decide(listOf(100), listOf(1), listOf(applied), true))
-            .isEqualTo(SmsDuplicateGroupPolicy.Decision.Review)
+            .isEqualTo(SmsDuplicateGroupPolicy.Decision.ResumeLink(100, 1))
     }
 
     @Test fun malformedAndDuplicateIdentitiesNeverAuthorizeAnInsert() {
