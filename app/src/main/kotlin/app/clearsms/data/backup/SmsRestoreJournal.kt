@@ -15,7 +15,7 @@ import java.util.UUID
  * blindly retry it. Not yet connected to the restore worker.
  */
 internal class SmsRestoreJournal(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "sms-restore-journal.db", null, 1) {
+    SQLiteOpenHelper(context.applicationContext, "sms-restore-journal.db", null, 2) {
 
     internal enum class Phase { PENDING, APPLIED, LINKED }
     internal data class Entry(val phase: Phase, val providerId: Long?)
@@ -28,11 +28,61 @@ internal class SmsRestoreJournal(context: Context) :
                 "phase TEXT NOT NULL, provider_id INTEGER, " +
                 "PRIMARY KEY(work_id, backup_id))",
         )
+        createSessions(db)
+    }
+
+    private fun createSessions(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE restore_sessions (" +
+                "work_id TEXT NOT NULL PRIMARY KEY, " +
+                "empty_baseline INTEGER NOT NULL CHECK(empty_baseline IN (0, 1)))",
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Never erase an in-flight recovery journal as an upgrade fallback.
-        throw IllegalStateException("Unsupported SMS restore journal version")
+        // Preserve every existing restore record during migration.
+        if (oldVersion == 1 && newVersion == 2) {
+            createSessions(db)
+        } else {
+            throw IllegalStateException("Unsupported SMS restore journal version")
+        }
+    }
+
+    /**
+     * Establish one immutable baseline for a work item. A work item which was
+     * already in progress before this migration cannot prove the original
+     * provider state, even if its current SMS store happens to be empty.
+     *
+     * Call only after a successful complete provider emptiness check and while
+     * holding the restore coordinator. Other SMS applications may still write
+     * concurrently; every individual insert must re-check for unowned rows.
+     */
+    internal fun recordEmptyBaseline(work: UUID, observedEmpty: Boolean): Boolean {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val existing = db.rawQuery(
+                "SELECT empty_baseline FROM restore_sessions WHERE work_id = ?",
+                arrayOf(work.toString()),
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) != 0 else null }
+            if (existing != null) {
+                db.setTransactionSuccessful()
+                return existing
+            }
+            val hasExistingItems = db.rawQuery(
+                "SELECT 1 FROM restore_items WHERE work_id = ? LIMIT 1",
+                arrayOf(work.toString()),
+            ).use { it.moveToFirst() }
+            val baseline = observedEmpty && !hasExistingItems
+            db.insertOrThrow("restore_sessions", null, ContentValues().apply {
+                put("work_id", work.toString())
+                put("empty_baseline", if (baseline) 1 else 0)
+            })
+            db.setTransactionSuccessful()
+            return baseline
+        } finally {
+            db.endTransaction()
+        }
     }
 
     /** Persist intent before a single provider insert; false means it already exists. */
