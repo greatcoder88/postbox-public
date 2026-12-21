@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.clearsms.data.backup.drive.DriveBackupService
+import app.clearsms.sms.DefaultSmsAppHelper
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.IOException
@@ -52,7 +53,8 @@ class DriveRestoreWorker @AssistedInject constructor(
                 val requestedRecovery = inputData.getBoolean(KEY_PRESERVE_RECOVERY, false)
                 if (unfinished && !requestedRecovery) throw IOException("Recover the interrupted restore before starting another")
                 val preserve = unfinished || requestedRecovery
-                val outcome = backup.restore(preview, preserveRecovery = preserve, afterImport = { finished ->
+                val useSmsProvider = !preserve && DefaultSmsAppHelper.isDefaultSmsApp(context)
+                val outcome = backup.restore(preview, preserveRecovery = preserve, workId = id, restoreSmsProvider = useSmsProvider, afterImport = { finished ->
                     if (!safety.edit().putBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
                         .remove("unfinished_id")
                         .putString("completed_id", id.toString())
@@ -62,6 +64,10 @@ class DriveRestoreWorker @AssistedInject constructor(
                         .putInt(KEY_SETTINGS, finished.settings.applied)
                         .putInt(KEY_SKIPPED, finished.messages.skippedRows + finished.settings.skipped)
                         .putInt(KEY_DEFAULTED, finished.messages.defaultedValues)
+                        .putInt(KEY_PROVIDER_INSERTED, finished.messages.providerInserted)
+                        .putInt(KEY_SMS_DEFERRED, finished.messages.smsDeferred)
+                        .putInt(KEY_UNKNOWN_DIRECTION, finished.messages.unknownDirection)
+                        .putBoolean(KEY_NEEDS_REVIEW, false)
                         .commit()) {
                         // A failed commit can still change the in-memory preference values.
                         // Re-arm the guard before releasing the restore lock.
@@ -75,6 +81,23 @@ class DriveRestoreWorker @AssistedInject constructor(
                     }
                 })
                 val skipped = outcome.messages.skippedRows + outcome.settings.skipped
+                if (outcome.messages.needsReview) {
+                    // Do not claim success or drop the recovery copy when the
+                    // provider restore stopped early or left unfinished rows.
+                    backup.deletePendingRestore(id)
+                    runCatching { DriveBackupNotifications.showRestoreResult(context, false) }
+                    return@withContext Result.failure(workDataOf(
+                        KEY_RECOVERY_REQUIRED to true,
+                        KEY_NEEDS_REVIEW to true,
+                        KEY_MESSAGES to outcome.messages.messages,
+                        KEY_SETTINGS to outcome.settings.applied,
+                        KEY_SKIPPED to skipped,
+                        KEY_DEFAULTED to outcome.messages.defaultedValues,
+                        KEY_PROVIDER_INSERTED to outcome.messages.providerInserted,
+                        KEY_SMS_DEFERRED to outcome.messages.smsDeferred,
+                        KEY_UNKNOWN_DIRECTION to outcome.messages.unknownDirection,
+                    ))
+                }
                 // The completion marker is committed by afterImport before we get here.
                 backup.deletePendingRestore(id)
                 clearRecoveryWarning()
@@ -84,6 +107,10 @@ class DriveRestoreWorker @AssistedInject constructor(
                     KEY_SETTINGS to outcome.settings.applied,
                     KEY_SKIPPED to skipped,
                     KEY_DEFAULTED to outcome.messages.defaultedValues,
+                    KEY_PROVIDER_INSERTED to outcome.messages.providerInserted,
+                    KEY_SMS_DEFERRED to outcome.messages.smsDeferred,
+                    KEY_UNKNOWN_DIRECTION to outcome.messages.unknownDirection,
+                    KEY_NEEDS_REVIEW to false,
                 ))
             }
         } catch (e: CancellationException) {
@@ -113,6 +140,10 @@ class DriveRestoreWorker @AssistedInject constructor(
         const val KEY_SETTINGS = "settings"
         const val KEY_SKIPPED = "skipped"
         const val KEY_DEFAULTED = "defaulted"
+        const val KEY_PROVIDER_INSERTED = "provider_inserted"
+        const val KEY_SMS_DEFERRED = "sms_deferred"
+        const val KEY_UNKNOWN_DIRECTION = "unknown_direction"
+        const val KEY_NEEDS_REVIEW = "needs_review"
         const val KEY_RECOVERY_REQUIRED = "recovery_required"
         const val KEY_COMPLETED_AT = "completed_at"
         const val KEY_COMPLETED_FROM_RECOVERY = "completed_from_recovery"

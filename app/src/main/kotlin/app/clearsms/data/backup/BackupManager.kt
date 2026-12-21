@@ -18,6 +18,7 @@ import kotlinx.serialization.json.encodeToStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.OutputStreamWriter
+import java.util.UUID
 
 /** Outcome of a successful restore, surfaced to the user. */
 data class RestoreResult(
@@ -30,6 +31,14 @@ data class RestoreResult(
     val defaultedValues: Int,
     /** Rows dropped because no safe default existed (e.g. an unknown transaction type). */
     val skippedRows: Int,
+    /** Number of SMS newly inserted into Android's system SMS provider. */
+    val providerInserted: Int = 0,
+    /** Number of backup SMS deferred instead of guessed or duplicated. */
+    val smsDeferred: Int = 0,
+    /** Subset of deferred SMS that lacked a verified sent/received direction. */
+    val unknownDirection: Int = 0,
+    /** True when restore stopped early or left unfinished journal rows requiring review. */
+    val needsReview: Boolean = false,
 )
 
 /**
@@ -228,6 +237,76 @@ class BackupManager(
             reminders = reminders.size,
             defaultedValues = issues.defaultedValues,
             skippedRows = issues.skippedRows,
+        )
+    }
+
+    /**
+     * Non-destructive restore that reconciles eligible SMS into Android's
+     * shared SMS provider via [SmsRestoreSession] and merges related tables
+     * with remapped message/account IDs via [RestoreRelationshipMerger].
+     *
+     * Existing and post-backup messages are never deleted. If any row is
+     * ambiguous, stopped by a provider SIM override, or left unfinished in
+     * [SmsRestoreJournal], [RestoreResult.needsReview] is `true`.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    suspend fun importFromWithSmsProvider(
+        input: InputStream,
+        workId: UUID,
+    ): RestoreResult {
+        val appContext = checkNotNull(context) { "Android context is required for SMS provider restore" }
+        val document =
+            try {
+                json.decodeFromStream(BackupDocument.serializer(), input)
+            } catch (e: Exception) {
+                throw IllegalArgumentException("Not a valid backup file", e)
+            }
+        if (document.formatVersion > BackupDocument.FORMAT_VERSION) {
+            throw IllegalArgumentException(
+                "Backup format ${document.formatVersion} is newer than this app supports " +
+                    "(up to ${BackupDocument.FORMAT_VERSION}); update the app before restoring",
+            )
+        }
+        require(document.formatVersion >= 1) {
+            "Not a valid backup file (format ${document.formatVersion})"
+        }
+
+        val smsOutcome =
+            SmsRestoreJournal(appContext).use { journal ->
+                SmsRestoreSession(appContext, database, journal).apply(workId, document.messages)
+            }
+        val mergeOutcome = RestoreRelationshipMerger(database).merge(document, smsOutcome.localIds)
+        if (mergeOutcome.rulesMerged > 0) {
+            rulesRevision.bump()
+        }
+        val needsReview = smsOutcome.needsReview || smsOutcome.unfinishedJournalRows.isNotEmpty()
+        Diag.i(
+            TAG,
+            "safe sms restore finished",
+            count("formatVersion", document.formatVersion),
+            count("linked", smsOutcome.linked),
+            count("providerInserted", smsOutcome.inserted),
+            count("smsDeferred", smsOutcome.deferred),
+            count("unknownDirection", smsOutcome.unknownDirection),
+            flag("needsReview", needsReview),
+            count("transactions", mergeOutcome.transactionsMerged),
+            count("rules", mergeOutcome.rulesMerged),
+        )
+        return RestoreResult(
+            messages = smsOutcome.linked,
+            accounts = mergeOutcome.accountsMerged,
+            transactions = mergeOutcome.transactionsMerged,
+            rules = mergeOutcome.rulesMerged,
+            reminders = mergeOutcome.remindersMerged,
+            defaultedValues = mergeOutcome.issues.defaultedValues,
+            skippedRows =
+                mergeOutcome.issues.skippedRows +
+                    mergeOutcome.transactionsDeferred +
+                    mergeOutcome.remindersDeferred,
+            providerInserted = smsOutcome.inserted,
+            smsDeferred = smsOutcome.deferred,
+            unknownDirection = smsOutcome.unknownDirection,
+            needsReview = needsReview,
         )
     }
 

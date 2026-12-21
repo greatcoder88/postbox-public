@@ -41,6 +41,7 @@ jobs:
           --tests 'app.clearsms.data.backup.SmsRestoreSessionTest'
           --tests 'app.clearsms.data.backup.SmsRestoreCoordinatorTest'
           --tests 'app.clearsms.data.backup.RestoreRelationshipMergerTest'
+          --tests 'app.clearsms.data.backup.DriveSmsRestoreFlowTest'
           --tests 'app.clearsms.ui.settings.SettingsCatalogTest'
           --tests 'app.clearsms.ui.components.BundledLogosTest'
           --tests 'app.clearsms.PostBoxBrandingTest'

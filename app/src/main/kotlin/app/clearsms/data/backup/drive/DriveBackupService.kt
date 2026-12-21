@@ -143,8 +143,15 @@ class DriveBackupService @Inject constructor(
         }
     }
 
-    /** Saves a private recovery package before replacing the database and applying settings. */
-    suspend fun restore(preview: Preview, preserveRecovery: Boolean = false, afterImport: suspend (RestoreOutcome) -> Unit = {}, beforeImport: suspend () -> Unit = {}): RestoreOutcome = uploadLock.withLock {
+    /** Saves a private recovery package before restoring the database and applying settings. */
+    suspend fun restore(
+        preview: Preview,
+        preserveRecovery: Boolean = false,
+        afterImport: suspend (RestoreOutcome) -> Unit = {},
+        beforeImport: suspend () -> Unit = {},
+        workId: UUID? = null,
+        restoreSmsProvider: Boolean = false,
+    ): RestoreOutcome = uploadLock.withLock {
         // Revalidate right before mutation; the UI may have held the preview for a while.
         backupManager.validateFrom(preview.messages.inputStream())
         settingsBackupManager.validateFrom(preview.settings.inputStream())
@@ -183,7 +190,20 @@ class DriveBackupService @Inject constructor(
         if (preserveRecovery && !hasRecovery()) throw IOException("Recovery copy unavailable")
         beforeImport()
         // These stores are separate: if the second step fails, the recovery file is retained.
-        val messageResult = backupManager.importFrom(preview.messages.inputStream())
+        val messageResult =
+            if (restoreSmsProvider && !preserveRecovery) {
+                backupManager.importFromWithSmsProvider(
+                    preview.messages.inputStream(),
+                    workId ?: UUID.randomUUID(),
+                )
+            } else {
+                backupManager.importFrom(preview.messages.inputStream())
+            }
+        if (messageResult.needsReview) {
+            // Keep the recovery guard armed and leave settings untouched;
+            // callers must not report a partial provider restore as complete.
+            return@withLock RestoreOutcome(messageResult, SettingsRestoreResult(applied = 0, skipped = 0))
+        }
         try {
             val settingsResult = settingsBackupManager.importFrom(preview.settings.inputStream())
             val outcome = RestoreOutcome(messageResult, settingsResult)
