@@ -4,15 +4,28 @@ import android.content.Context
 import android.provider.Telephony
 import android.telephony.SubscriptionManager
 import android.util.Log
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.clearsms.data.backup.drive.DriveBackupService
 import app.clearsms.data.db.ClearSmsDatabase
 import app.clearsms.data.db.MessageEntity
+import app.clearsms.data.db.RuleEntity
+import app.clearsms.data.prefs.SettingsRepositoryImpl
+import app.clearsms.data.rules.RuleImporter
 import app.clearsms.domain.model.Category
+import app.clearsms.domain.model.ThemeMode
 import app.clearsms.sms.DefaultSmsAppHelper
 import com.google.common.truth.Truth.assertThat
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -275,6 +288,126 @@ class SmsRestoreProviderInstrumentedTest {
         assertThat(db.messageDao().getAll()).hasSize(3)
         assertThat(db.transactionDao().getAll()).hasSize(1)
         assertThat(db.reminderDao().getAll()).hasSize(1)
+    }
+
+    @Test
+    fun pendingJournalEntrySurvivesReopenAndNeverDoubleInsertsOnRealProvider() = runBlocking {
+        val ts = System.currentTimeMillis() - 300_000L
+        val pendingWork = UUID.randomUUID()
+        // Simulate process death right after journal.begin() wrote PENDING to disk.
+        journal.begin(pendingWork, 500L)
+        journal.close()
+        journal = SmsRestoreJournal(context)
+
+        val outcome = SmsRestoreSession(context, db, journal).apply(
+            pendingWork,
+            listOf(syntheticBackup(500L, ts, Telephony.Sms.MESSAGE_TYPE_INBOX, "synthetic-after-crash")),
+        )
+        assertThat(outcome.needsReview).isTrue()
+        assertThat(outcome.unfinishedJournalRows).containsExactly(
+            SmsRestoreJournal.Record(500L, SmsRestoreJournal.Phase.PENDING, null),
+        )
+        assertThat(queryTestRows()).isEmpty()
+        assertThat(db.messageDao().getAll()).isEmpty()
+    }
+
+    @Test
+    fun driveBackupServiceEndToEndOnRealProviderPreservesExistingAndSettings() = runBlocking {
+        val ts = System.currentTimeMillis() - 360_000L
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val prefsFile = File(context.cacheDir, "emu-drive-restore-${UUID.randomUUID()}.preferences_pb")
+        val recoveryFile = File(context.filesDir, "pre-drive-restore.zip")
+        try {
+            val json = Json { ignoreUnknownKeys = true }
+            val dataStore = PreferenceDataStoreFactory.create(scope = scope) { prefsFile }
+            val repo = SettingsRepositoryImpl(dataStore)
+            val rules = object : UserRuleStore {
+                override suspend fun userRules(): List<RuleEntity> = emptyList()
+                override suspend fun upsertUserRules(rules: List<RuleEntity>) = Unit
+            }
+            val settings = SettingsBackupManager(dataStore, json, appVersion = "emu-test", userRules = rules, ruleImporter = RuleImporter(json))
+            val backupManager = BackupManager(db, json, context = context)
+            val service = DriveBackupService(context, backupManager, settings, repo)
+
+            // Save DARK theme in backup settings, then switch device to LIGHT.
+            repo.setTheme(ThemeMode.DARK)
+            val settingsBytes = ByteArrayOutputStream().also { settings.exportTo(it) }.toByteArray()
+            repo.setTheme(ThemeMode.LIGHT)
+
+            // Insert a newer SMS directly into the real AOSP provider + Room.
+            val newerValues = android.content.ContentValues().apply {
+                put(Telephony.Sms.ADDRESS, TEST_ADDRESS)
+                put(Telephony.Sms.BODY, "synthetic-drive-newer")
+                put(Telephony.Sms.DATE, ts + 60_000L)
+                put(Telephony.Sms.READ, 1)
+                put(Telephony.Sms.SEEN, 1)
+                put(Telephony.Sms.SUBSCRIPTION_ID, SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+            }
+            val newerUri = context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, newerValues)!!
+            val newerProviderId = newerUri.lastPathSegment!!.toLong()
+            val newerLocalId = db.messageDao().insert(
+                MessageEntity(
+                    id = 0, threadId = 99, sender = TEST_ADDRESS, normalizedSender = TEST_ADDRESS,
+                    body = "synthetic-drive-newer", timestamp = ts + 60_000L,
+                    category = Category.PERSONAL, systemSmsId = newerProviderId,
+                ),
+            )
+
+            val doc = BackupDocument(
+                formatVersion = BackupDocument.FORMAT_VERSION,
+                createdAt = ts + 10_000L,
+                messages = listOf(
+                    syntheticBackup(200L, ts, Telephony.Sms.MESSAGE_TYPE_INBOX, "synthetic-drive-in"),
+                    syntheticBackup(201L, ts + 5_000L, Telephony.Sms.MESSAGE_TYPE_SENT, "synthetic-drive-out"),
+                ),
+                accounts = listOf(
+                    AccountBackup(id = 3L, accountNumber = "8888", bankName = "EMUBANK", type = "SAVINGS", lastKnownBalance = 4200.0, lastUpdated = ts),
+                ),
+                transactions = listOf(
+                    TransactionBackup(
+                        id = 30L, amount = 150.0, type = "DEBIT", accountNumber = "8888",
+                        bankName = "EMUBANK", timestamp = ts, category = "OTHER", rawSmsId = 200L,
+                    ),
+                ),
+            )
+            val msgBytes = json.encodeToString(BackupDocument.serializer(), doc).toByteArray()
+            val preview = DriveBackupService.Preview(2, ts + 10_000L, msgBytes, settingsBytes)
+
+            val result = service.restore(preview, workId = UUID.randomUUID(), restoreSmsProvider = true)
+            assertThat(result.messages.needsReview).isFalse()
+            assertThat(result.messages.providerInserted).isEqualTo(2)
+            assertThat(result.messages.messages).isEqualTo(2)
+            assertThat(result.messages.transactions).isEqualTo(1)
+            assertThat(repo.theme.first()).isEqualTo(ThemeMode.DARK)
+            assertThat(service.hasRecovery()).isTrue()
+
+            // Real AOSP provider holds newer SMS + restored inbox + restored sent (all sub_id = -1).
+            val providerRows = queryTestRows()
+            assertThat(providerRows).hasSize(3)
+            assertThat(providerRows.all { it.second == null || it.second == SubscriptionManager.INVALID_SUBSCRIPTION_ID }).isTrue()
+            assertThat(db.messageDao().getAll().any { it.id == newerLocalId }).isTrue()
+
+            // Check the system-wide SMS provider is readable via exact query with preserved direction.
+            val types = providerRows.map { it.first }
+            assertThat(types).containsExactly(
+                Telephony.Sms.MESSAGE_TYPE_INBOX,
+                Telephony.Sms.MESSAGE_TYPE_SENT,
+                Telephony.Sms.MESSAGE_TYPE_INBOX,
+            ).inOrder()
+            Log.i(tag, "drive-e2e: providerRows=$providerRows roomCount=${db.messageDao().getAll().size} theme=${repo.theme.first()}")
+
+            // Repeat Drive restore produces zero duplicates.
+            val retry = service.restore(preview, workId = UUID.randomUUID(), restoreSmsProvider = true)
+            assertThat(retry.messages.needsReview).isFalse()
+            assertThat(retry.messages.providerInserted).isEqualTo(0)
+            assertThat(retry.messages.transactions).isEqualTo(0)
+            assertThat(queryTestRows()).hasSize(3)
+            assertThat(db.transactionDao().getAll()).hasSize(1)
+        } finally {
+            scope.cancel()
+            prefsFile.delete()
+            recoveryFile.delete()
+        }
     }
 
     companion object {
