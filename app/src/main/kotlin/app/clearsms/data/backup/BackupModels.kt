@@ -196,7 +196,7 @@ internal fun MessageBackup.toEntity(issues: RestoreIssues) =
         extractedDataJson = extractedDataJson,
         isBlockedSender = isBlockedSender,
         isOutgoing = smsType == 2,
-        dateSent = sourceDateSent,
+        dateSent = if (smsType == 1) sourceDateSent else null,
     )
 
 internal fun AccountEntity.toBackup() =
