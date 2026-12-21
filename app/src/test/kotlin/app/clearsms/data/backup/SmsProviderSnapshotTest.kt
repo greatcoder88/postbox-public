@@ -32,7 +32,7 @@ class SmsProviderSnapshotTest {
     fun readsMatchingBodyAndTimeIncludingOtherAddresses() {
         val rows = SmsProviderSnapshot(context).read(listOf(key))
         assertThat(rows).containsExactly(
-            SmsRestorePlanner.ProviderRow(1, key, 1),
+            SmsRestorePlanner.ProviderRow(1, key, 1, 7, 11),
             SmsRestorePlanner.ProviderRow(2, key.copy(address = "B"), 2),
         )
     }
@@ -61,9 +61,23 @@ class SnapshotProvider : ContentProvider() {
         val columns = if (mode == "missingColumn") arrayOf(Telephony.Sms._ID) else projection ?: emptyArray()
         val cursor = MatrixCursor(columns)
         if (mode != "missingColumn") {
-            cursor.addRow(arrayOf(1, "A", "synthetic", 1000L, 1))
-            cursor.addRow(arrayOf(2, "B", "synthetic", 1000L, 2))
-            cursor.addRow(arrayOf(3, "A", "different", 1000L, 1))
+            fun add(id: Int, address: String, body: String, type: Int, sim: Int?, thread: Int?) {
+                cursor.addRow(columns.map { col ->
+                    when (col) {
+                        Telephony.Sms._ID -> id
+                        Telephony.Sms.ADDRESS -> address
+                        Telephony.Sms.BODY -> body
+                        Telephony.Sms.DATE -> 1000L
+                        Telephony.Sms.TYPE -> type
+                        Telephony.Sms.SUBSCRIPTION_ID -> sim
+                        Telephony.Sms.THREAD_ID -> thread
+                        else -> null
+                    }
+                })
+            }
+            add(1, "A", "synthetic", 1, 7, 11)
+            add(2, "B", "synthetic", 2, null, null)
+            add(3, "A", "different", 1, null, null)
         }
         return cursor
     }
