@@ -14,6 +14,7 @@ internal object SmsDuplicateGroupPolicy {
     internal data class JournalItem(val backupId: Long, val phase: Phase, val providerId: Long?)
     internal sealed interface Decision {
         data class InsertNext(val backupId: Long) : Decision
+        data class ResumeLink(val backupId: Long, val providerId: Long) : Decision
         data object Complete : Decision
         data object Review : Decision
     }
@@ -41,8 +42,9 @@ internal object SmsDuplicateGroupPolicy {
         }
         val owned = recorded.mapNotNull { it.providerId }
         if (owned.toSet().size != owned.size || owned.toSet() != providerIds.toSet()) return Decision.Review
-        // Resolve any applied-but-not-linked row before advancing or completing.
-        if (recorded.any { it.phase == Phase.APPLIED }) return Decision.Review
+        // Re-verify and link a durably recorded provider ID before advancing.
+        val applied = recorded.firstOrNull { it.phase == Phase.APPLIED }
+        if (applied != null) return Decision.ResumeLink(applied.backupId, checkNotNull(applied.providerId))
         val recordedIds = recorded.map { it.backupId }.toSet()
         val next = backupIds.firstOrNull { it !in recordedIds } ?: return Decision.Complete
         return Decision.InsertNext(next)
