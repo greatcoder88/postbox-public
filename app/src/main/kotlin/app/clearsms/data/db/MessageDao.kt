@@ -406,6 +406,10 @@ interface MessageDao {
     @Query("SELECT * FROM messages ORDER BY id ASC")
     suspend fun getAll(): List<MessageEntity>
 
+    /** Exact candidates for cautious restore reconciliation; includes deleted rows. */
+    @Query("SELECT * FROM messages WHERE sender = :sender AND body = :body AND timestamp = :timestamp")
+    suspend fun restoreCandidates(sender: String, body: String, timestamp: Long): List<MessageEntity>
+
     /** Stable keyset pages for a backup snapshot, including any valid long id. */
     @Query("SELECT * FROM messages WHERE (:afterId IS NULL OR id > :afterId) ORDER BY id ASC LIMIT :limit")
     suspend fun pageForBackup(afterId: Long?, limit: Int): List<MessageEntity>
