@@ -33,6 +33,7 @@ jobs:
           --tests 'app.clearsms.work.DriveBackupNotificationsTest'
           --tests 'app.clearsms.sms.TelephonyWriterSubscriptionTest'
           --tests 'app.clearsms.data.backup.SmsBackupMetadataLookupTest'
+          --tests 'app.clearsms.data.backup.SmsRestorePlannerTest'
           --tests 'app.clearsms.ui.settings.SettingsCatalogTest'
           --tests 'app.clearsms.ui.components.BundledLogosTest'
           --tests 'app.clearsms.PostBoxBrandingTest'
