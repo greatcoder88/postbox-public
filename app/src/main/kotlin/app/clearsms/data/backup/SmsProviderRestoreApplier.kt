@@ -3,6 +3,7 @@ package app.clearsms.data.backup
 import android.content.ContentValues
 import android.content.Context
 import android.provider.Telephony
+import android.telephony.SubscriptionManager
 import app.clearsms.sms.DefaultSmsAppHelper
 import java.io.IOException
 import java.util.UUID
@@ -80,7 +81,9 @@ internal class SmsProviderRestoreApplier(
                     if (decision.type == Telephony.Sms.MESSAGE_TYPE_INBOX && dateSent != null && dateSent > 0) {
                         put(Telephony.Sms.DATE_SENT, dateSent)
                     }
-                    // Never copy a source-device subscription id into this device.
+                    // AOSP can otherwise assign the phone's default SMS SIM.
+                    // A source-device subscription id is not portable.
+                    put(Telephony.Sms.SUBSCRIPTION_ID, SubscriptionManager.INVALID_SUBSCRIPTION_ID)
                 }
                 val inserted = try {
                     context.contentResolver.insert(uri, values)
