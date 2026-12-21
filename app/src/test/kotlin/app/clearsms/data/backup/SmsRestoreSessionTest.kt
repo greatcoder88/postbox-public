@@ -78,6 +78,9 @@ class SmsRestoreSessionTest {
             work, listOf(backup(100, 1000, 1), backup(101, 1000, 1)),
         )
         assertThat(result.deferred).isEqualTo(2)
+        assertThat(result.deferredDuplicate).isEqualTo(2)
+        assertThat(result.deferredDeleted).isEqualTo(0)
+        assertThat(result.deferredConflict).isEqualTo(0)
         assertThat(result.linked).isEqualTo(0)
         assertThat(RestoreApplierProvider.rows).isEmpty()
         assertThat(db.messageDao().getAll()).isEmpty()
@@ -91,6 +94,9 @@ class SmsRestoreSessionTest {
         val result = SmsRestoreSession(context, db, journal).apply(work, listOf(backup(100, 1000, 1)))
         assertThat(result.needsReview).isFalse()
         assertThat(result.deferred).isEqualTo(1)
+        assertThat(result.deferredDeleted).isEqualTo(1)
+        assertThat(result.deferredDuplicate).isEqualTo(0)
+        assertThat(result.deferredConflict).isEqualTo(0)
         assertThat(result.deferredBackupIds).containsExactly(100L)
         assertThat(RestoreApplierProvider.rows).isEmpty()
     }

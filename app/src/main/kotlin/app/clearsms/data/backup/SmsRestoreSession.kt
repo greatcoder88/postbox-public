@@ -37,6 +37,12 @@ internal class SmsRestoreSession(
         val unfinishedJournalRows: List<SmsRestoreJournal.Record> = emptyList(),
         /** Count of inserted/resumed rows where the phone's SMS provider overrode -1 with a default SIM. */
         val providerAssignedSim: Int = 0,
+        /** Subset of deferred rows skipped due to duplicate/ambiguous matches. */
+        val deferredDuplicate: Int = 0,
+        /** Subset of deferred rows skipped because the message is deleted locally. */
+        val deferredDeleted: Int = 0,
+        /** Subset of deferred rows skipped due to MMS, invalid type, or existing-row conflict. */
+        val deferredConflict: Int = 0,
     )
 
     internal suspend fun apply(
@@ -73,6 +79,9 @@ internal class SmsRestoreSession(
             var deferred = 0
             var unknownDirection = 0
             var providerAssignedSim = 0
+            var deferredDuplicate = 0
+            var deferredDeleted = 0
+            var deferredConflict = 0
             val totalRows = rows.size
             if (totalRows > 0) {
                 onProgress(Progress(0, totalRows, 0, 0, 0))
@@ -95,6 +104,9 @@ internal class SmsRestoreSession(
                 unfinishedJournalRows = journal.entriesForWork(work)
                     .filter { it.phase != SmsRestoreJournal.Phase.LINKED },
                 providerAssignedSim = providerAssignedSim,
+                deferredDuplicate = deferredDuplicate,
+                deferredDeleted = deferredDeleted,
+                deferredConflict = deferredConflict,
             )
 
             for ((index, row) in rows.withIndex()) {
@@ -105,7 +117,7 @@ internal class SmsRestoreSession(
                 if (row.type == null || row.type !in 1..2) {
                     deferred++
                     deferredIds.add(row.id)
-                    if (row.type == null) unknownDirection++
+                    if (row.type == null) unknownDirection++ else deferredConflict++
                     emitProgress(processed)
                     continue
                 }
@@ -119,6 +131,11 @@ internal class SmsRestoreSession(
                     }) {
                     deferred++
                     deferredIds.add(row.id)
+                    when {
+                        candidates.any { it.deletedAt != null } -> deferredDeleted++
+                        candidates.size > 1 -> deferredDuplicate++
+                        else -> deferredConflict++
+                    }
                     emitProgress(processed)
                     continue
                 }
@@ -148,7 +165,11 @@ internal class SmsRestoreSession(
                     is SmsProviderRestoreApplier.Result.Deferred -> {
                         deferred++
                         deferredIds.add(row.id)
-                        if (result.reason == SmsRestorePlanner.Reason.UNKNOWN_DIRECTION) unknownDirection++
+                        when (result.reason) {
+                            SmsRestorePlanner.Reason.UNKNOWN_DIRECTION -> unknownDirection++
+                            SmsRestorePlanner.Reason.AMBIGUOUS_MATCH -> deferredDuplicate++
+                            SmsRestorePlanner.Reason.INVALID_TYPE -> deferredConflict++
+                        }
                         emitProgress(processed)
                         continue
                     }
@@ -196,6 +217,7 @@ internal class SmsRestoreSession(
                         if (result is SmsProviderRestoreApplier.Result.Existing) {
                             deferred++
                             deferredIds.add(row.id)
+                            deferredConflict++
                             emitProgress(processed)
                             continue
                         }

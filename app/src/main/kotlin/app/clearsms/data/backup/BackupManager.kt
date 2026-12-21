@@ -50,6 +50,12 @@ data class RestoreResult(
     val needsReview: Boolean = false,
     /** Count of restored rows where the phone's SMS provider overrode -1 with a default SIM. */
     val providerAssignedSim: Int = 0,
+    /** Subset of deferred SMS skipped due to duplicate/ambiguous matches. */
+    val deferredDuplicate: Int = 0,
+    /** Subset of deferred SMS skipped because the message was deleted locally. */
+    val deferredDeleted: Int = 0,
+    /** Subset of deferred SMS skipped due to MMS, invalid type, or existing-row conflict. */
+    val deferredConflict: Int = 0,
 )
 
 /**
@@ -322,6 +328,9 @@ class BackupManager(
             unknownDirection = smsOutcome.unknownDirection,
             needsReview = needsReview,
             providerAssignedSim = smsOutcome.providerAssignedSim,
+            deferredDuplicate = smsOutcome.deferredDuplicate,
+            deferredDeleted = smsOutcome.deferredDeleted,
+            deferredConflict = smsOutcome.deferredConflict,
         )
     }
 

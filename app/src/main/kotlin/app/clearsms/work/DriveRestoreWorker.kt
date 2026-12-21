@@ -47,6 +47,9 @@ class DriveRestoreWorker @AssistedInject constructor(
                         KEY_UNKNOWN_DIRECTION to safety.getInt(KEY_UNKNOWN_DIRECTION, 0),
                         KEY_NEEDS_REVIEW to safety.getBoolean(KEY_NEEDS_REVIEW, false),
                         KEY_PROVIDER_ASSIGNED_SIM to safety.getInt(KEY_PROVIDER_ASSIGNED_SIM, 0),
+                        KEY_DEFERRED_DUPLICATE to safety.getInt(KEY_DEFERRED_DUPLICATE, 0),
+                        KEY_DEFERRED_DELETED to safety.getInt(KEY_DEFERRED_DELETED, 0),
+                        KEY_DEFERRED_CONFLICT to safety.getInt(KEY_DEFERRED_CONFLICT, 0),
                     ))
                 }
                 val preview = backup.readPendingRestore(id)
@@ -82,6 +85,9 @@ class DriveRestoreWorker @AssistedInject constructor(
                         .putInt(KEY_UNKNOWN_DIRECTION, finished.messages.unknownDirection)
                         .putBoolean(KEY_NEEDS_REVIEW, false)
                         .putInt(KEY_PROVIDER_ASSIGNED_SIM, finished.messages.providerAssignedSim)
+                        .putInt(KEY_DEFERRED_DUPLICATE, finished.messages.deferredDuplicate)
+                        .putInt(KEY_DEFERRED_DELETED, finished.messages.deferredDeleted)
+                        .putInt(KEY_DEFERRED_CONFLICT, finished.messages.deferredConflict)
                         .remove(KEY_ERROR_REASON)
                         .commit()) {
                         // A failed commit can still change the in-memory preference values.
@@ -112,6 +118,9 @@ class DriveRestoreWorker @AssistedInject constructor(
                         KEY_SMS_DEFERRED to outcome.messages.smsDeferred,
                         KEY_UNKNOWN_DIRECTION to outcome.messages.unknownDirection,
                         KEY_PROVIDER_ASSIGNED_SIM to outcome.messages.providerAssignedSim,
+                        KEY_DEFERRED_DUPLICATE to outcome.messages.deferredDuplicate,
+                        KEY_DEFERRED_DELETED to outcome.messages.deferredDeleted,
+                        KEY_DEFERRED_CONFLICT to outcome.messages.deferredConflict,
                     ))
                 }
                 // The completion marker is committed by afterImport before we get here.
@@ -128,6 +137,9 @@ class DriveRestoreWorker @AssistedInject constructor(
                     KEY_UNKNOWN_DIRECTION to outcome.messages.unknownDirection,
                     KEY_NEEDS_REVIEW to false,
                     KEY_PROVIDER_ASSIGNED_SIM to outcome.messages.providerAssignedSim,
+                    KEY_DEFERRED_DUPLICATE to outcome.messages.deferredDuplicate,
+                    KEY_DEFERRED_DELETED to outcome.messages.deferredDeleted,
+                    KEY_DEFERRED_CONFLICT to outcome.messages.deferredConflict,
                 ))
             }
         } catch (e: CancellationException) {
@@ -180,6 +192,9 @@ class DriveRestoreWorker @AssistedInject constructor(
         const val KEY_UNKNOWN_DIRECTION = "unknown_direction"
         const val KEY_NEEDS_REVIEW = "needs_review"
         const val KEY_PROVIDER_ASSIGNED_SIM = "provider_assigned_sim"
+        const val KEY_DEFERRED_DUPLICATE = "deferred_duplicate"
+        const val KEY_DEFERRED_DELETED = "deferred_deleted"
+        const val KEY_DEFERRED_CONFLICT = "deferred_conflict"
         const val KEY_ERROR_REASON = "error_reason"
         const val KEY_RECOVERY_REQUIRED = "recovery_required"
         const val KEY_COMPLETED_AT = "completed_at"
