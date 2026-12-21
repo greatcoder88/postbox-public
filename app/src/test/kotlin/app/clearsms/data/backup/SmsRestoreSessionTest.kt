@@ -111,6 +111,7 @@ class SmsRestoreSessionTest {
         assertThat(result.unfinishedJournalRows).isEmpty()
         assertThat(RestoreApplierProvider.rows).hasSize(2)
         assertThat(db.messageDao().getAll().map { it.subscriptionId }).containsExactly(null, null)
+        Unit
     }
 
     @Test fun uncertainProviderCommitIsNeverRepeated() = runBlocking {
