@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.clearsms.data.db.ClearSmsDatabase
+import app.clearsms.data.db.MessageEntity
+import app.clearsms.domain.model.Category
 import com.google.common.truth.Truth.assertThat
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
@@ -66,6 +68,16 @@ class SmsRestoreSessionTest {
         assertThat(second.deferred).isEqualTo(1)
         assertThat(RestoreApplierProvider.rows).hasSize(2)
         assertThat(db.messageDao().getAll()).hasSize(2)
+    }
+
+    @Test fun deletedLocalMessageIsNotInsertedIntoProvider() = runBlocking {
+        db.messageDao().insert(MessageEntity(
+            id = 0, threadId = 1, sender = "SENDER", normalizedSender = "SENDER",
+            body = "synthetic", timestamp = 1000, category = Category.PERSONAL, deletedAt = 42,
+        ))
+        val result = SmsRestoreSession(context, db, journal).apply(work, listOf(backup(100, 1000, 1)))
+        assertThat(result.needsReview).isTrue()
+        assertThat(RestoreApplierProvider.rows).isEmpty()
     }
 
     @Test fun providerInventingSimStopsForReview() = runBlocking {
