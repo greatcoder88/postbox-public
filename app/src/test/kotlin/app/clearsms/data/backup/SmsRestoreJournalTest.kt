@@ -110,4 +110,20 @@ class SmsRestoreJournalTest {
         assertThat(journal.recordEmptyBaseline(other, true)).isFalse()
     }
 
+    @Test
+    fun versionOneJournalMigrationRetainsUnfinishedRestore() {
+        journal.close()
+        context.deleteDatabase("sms-restore-journal.db")
+        val old = context.openOrCreateDatabase("sms-restore-journal.db", Context.MODE_PRIVATE, null)
+        old.execSQL("CREATE TABLE restore_items (work_id TEXT NOT NULL, backup_id INTEGER NOT NULL, " +
+            "phase TEXT NOT NULL, provider_id INTEGER, PRIMARY KEY(work_id, backup_id))")
+        old.execSQL("INSERT INTO restore_items(work_id, backup_id, phase) VALUES (?, ?, ?)",
+            arrayOf(work.toString(), 42, "PENDING"))
+        old.version = 1
+        old.close()
+        journal = SmsRestoreJournal(context)
+        assertThat(journal.entry(work, 42)?.phase).isEqualTo(SmsRestoreJournal.Phase.PENDING)
+        assertThat(journal.recordEmptyBaseline(work, true)).isFalse()
+    }
+
 }
