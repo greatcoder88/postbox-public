@@ -37,6 +37,7 @@ class SmsProviderRestoreApplierTest {
         applier = SmsProviderRestoreApplier(context, journal)
         RestoreApplierProvider.rows.clear()
         RestoreApplierProvider.commitThenThrow = false
+        RestoreApplierProvider.overrideSubscription = false
         Robolectric.setupContentProvider(RestoreApplierProvider::class.java, "sms")
         shadowOf(context.getSystemService(RoleManager::class.java)).addHeldRole(RoleManager.ROLE_SMS)
     }
@@ -97,6 +98,7 @@ class RestoreApplierProvider : ContentProvider() {
     companion object {
         val rows = mutableListOf<ContentValues>()
         var commitThenThrow = false
+        var overrideSubscription = false
         fun addExisting(id: Long, address: String, body: String, date: Long, type: Int) {
             rows += ContentValues().apply {
                 put(Telephony.Sms._ID, id)
@@ -118,6 +120,7 @@ class RestoreApplierProvider : ContentProvider() {
         val row = ContentValues(values)
         val id = rows.size + 1L
         row.put(Telephony.Sms._ID, id)
+        if (overrideSubscription) row.put(Telephony.Sms.SUBSCRIPTION_ID, 7)
         row.put(Telephony.Sms.TYPE, if (uri == Telephony.Sms.Inbox.CONTENT_URI) 1 else 2)
         rows.add(row)
         if (commitThenThrow) throw IllegalStateException("synthetic post-commit failure")
