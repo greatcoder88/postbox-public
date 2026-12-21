@@ -62,7 +62,7 @@ class SnapshotProvider : ContentProvider() {
         val cursor = MatrixCursor(columns)
         if (mode != "missingColumn") {
             fun add(id: Int, address: String, body: String, type: Int, sim: Int?, thread: Int?) {
-                cursor.addRow(columns.map { col ->
+                cursor.addRow(columns.map<String, Any?> { col ->
                     when (col) {
                         Telephony.Sms._ID -> id
                         Telephony.Sms.ADDRESS -> address
