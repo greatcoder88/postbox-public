@@ -41,10 +41,10 @@ internal object SmsDuplicateGroupPolicy {
         }
         val owned = recorded.mapNotNull { it.providerId }
         if (owned.toSet().size != owned.size || owned.toSet() != providerIds.toSet()) return Decision.Review
+        // Resolve any applied-but-not-linked row before advancing or completing.
+        if (recorded.any { it.phase == Phase.APPLIED }) return Decision.Review
         val recordedIds = recorded.map { it.backupId }.toSet()
         val next = backupIds.firstOrNull { it !in recordedIds } ?: return Decision.Complete
-        // Resolve any applied-but-not-linked row first before advancing.
-        if (recorded.any { it.phase == Phase.APPLIED }) return Decision.Review
         return Decision.InsertNext(next)
     }
 }
