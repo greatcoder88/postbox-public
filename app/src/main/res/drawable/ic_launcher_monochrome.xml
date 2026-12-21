@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PostBox speech bubble and envelope silhouette. -->
+<!-- PostBox envelope-P silhouette, for themed icons and notifications. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.94" android:scaleY="0.94">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.95" android:scaleY="0.95">
         <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-            android:pathData="M29,26 L79,26 Q87,26 87,34 L87,65 Q87,73 79,73 L53,73 L36,85 L36,73 L29,73 Q21,73 21,65 L21,34 Q21,26 29,26 Z M36,40 L72,40 Q75,40 75,43 L75,60 Q75,63 72,63 L36,63 Q33,63 33,60 L33,43 Q33,40 36,40 Z" />
-        <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="3.5" android:strokeLineJoin="round"
-            android:pathData="M35,42 L54,54 L73,42 M35,61 L47,51 M73,61 L61,51" />
+            android:pathData="M31,26 Q31,22 36,22 L61,22 C77,22 86,32 86,46 C86,60 77,69 61,69 L47,69 L47,74 C47,82 41,87 31,89 Z M33,26 L54,44 Q57,46 60,44 L81,26 L78,25 L57,40 L36,25 Z" />
     </group>
 </vector>
