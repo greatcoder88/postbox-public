@@ -46,6 +46,20 @@ class SmsProviderSnapshotTest {
     }
 
     @Test
+    fun emptyBaselineRequiresSuccessfulCompleteQuery() {
+        SnapshotProvider.mode = "empty"
+        assertThat(SmsProviderSnapshot(context).visibleStoreIsEmpty()).isTrue()
+        SnapshotProvider.mode = "normal"
+        assertThat(SmsProviderSnapshot(context).visibleStoreIsEmpty()).isFalse()
+        SnapshotProvider.mode = "null"
+        assertThrows(IOException::class.java) { SmsProviderSnapshot(context).visibleStoreIsEmpty() }
+        SnapshotProvider.mode = "denied"
+        assertThrows(IOException::class.java) { SmsProviderSnapshot(context).visibleStoreIsEmpty() }
+        SnapshotProvider.mode = "noId"
+        assertThrows(IOException::class.java) { SmsProviderSnapshot(context).visibleStoreIsEmpty() }
+    }
+
+    @Test
     fun missingRequiredColumnIsNotAnEmptyInbox() {
         SnapshotProvider.mode = "missingColumn"
         assertThrows(IOException::class.java) { SmsProviderSnapshot(context).read(listOf(key)) }
@@ -58,9 +72,10 @@ class SnapshotProvider : ContentProvider() {
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? {
         if (mode == "denied") throw SecurityException("synthetic")
         if (mode == "null") return null
+        if (mode == "noId") return MatrixCursor(arrayOf("other"))
         val columns = if (mode == "missingColumn") arrayOf(Telephony.Sms._ID) else projection ?: emptyArray()
         val cursor = MatrixCursor(columns)
-        if (mode != "missingColumn") {
+        if (mode != "missingColumn" && mode != "empty") {
             fun add(id: Int, address: String, body: String, type: Int, sim: Int?, thread: Int?) {
                 cursor.addRow(columns.map<String, Any?> { col ->
                     when (col) {
