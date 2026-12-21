@@ -57,7 +57,7 @@ class SmsProviderRestoreApplierTest {
         assertThat(saved.getAsInteger(Telephony.Sms.READ)).isEqualTo(0)
         assertThat(saved.getAsInteger(Telephony.Sms.SEEN)).isEqualTo(1)
         assertThat(saved.getAsLong(Telephony.Sms.DATE_SENT)).isEqualTo(1000)
-        assertThat(saved.containsKey(Telephony.Sms.SUBSCRIPTION_ID)).isFalse()
+        assertThat(saved.getAsInteger(Telephony.Sms.SUBSCRIPTION_ID)).isEqualTo(-1)
         assertThat(applier.apply(work, row, listOf(row), false, 1000)).isEqualTo(first)
         assertThat(RestoreApplierProvider.rows).hasSize(1)
     }
