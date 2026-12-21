@@ -355,7 +355,8 @@ object DataModule {
         database: ClearSmsDatabase,
         json: Json,
         rulesRevision: RulesRevision,
-    ): BackupManager = BackupManager(database, json, rulesRevision)
+        @ApplicationContext context: Context,
+    ): BackupManager = BackupManager(database, json, rulesRevision, context)
 
     @Provides
     @Singleton

@@ -1,5 +1,6 @@
 package app.clearsms.data.backup
 
+import android.content.Context
 import androidx.room.withTransaction
 import app.clearsms.data.db.ClearSmsDatabase
 import app.clearsms.data.db.ThreadRekeyer
@@ -41,6 +42,7 @@ class BackupManager(
     private val json: Json,
     /** Bumped after a restore replaces the user rules; see [RulesRevision]. */
     private val rulesRevision: RulesRevision = RulesRevision(),
+    private val context: Context? = null,
 ) {
     /**
      * Serializes all tables to [output] as JSON. The stream is not closed.
@@ -79,11 +81,12 @@ class BackupManager(
             while (true) {
                 val page = database.messageDao().pageForBackup(afterId, 500)
                 if (page.isEmpty()) break
+                val smsMetadata = context?.let { SmsBackupMetadataLookup(it).lookup(page) }.orEmpty()
                 for (message in page) {
                     // Deleted messages and expired OTPs must never be resurrected.
                     if (message.deletedAt != null || (otpCutoffMs != null && message.category == Category.OTP && message.timestamp < otpCutoffMs)) continue
                     if (!first) writer.write(",")
-                    writer.write(json.encodeToString(MessageBackup.serializer(), message.toBackup()))
+                    writer.write(json.encodeToString(MessageBackup.serializer(), message.toBackup(smsMetadata[message.id])))
                     first = false
                     messageCount++
                 }
@@ -164,8 +167,7 @@ class BackupManager(
         require(document.formatVersion >= 1) {
             "Not a valid backup file (format ${document.formatVersion})"
         }
-        // Format 1 is the only released format so far; when FORMAT_VERSION is
-        // bumped, migrate older documents here before mapping.
+        // Format 1 has no SMS direction or source subscription metadata.
 
         // Map everything up front - validation failures happen with the
         // database untouched.
