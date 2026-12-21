@@ -69,7 +69,7 @@ class RoomSmsRestoreLinkerTest {
     }
 
     @Test
-    fun duplicateOrDeletedCandidatesAreNotModified() = runBlocking {
+    fun duplicateCandidatesAreNotModified() = runBlocking {
         db.messageDao().insert(current())
         db.messageDao().insert(current())
         assertThat(linker.link(backup, 50, 2)).isEqualTo(RoomSmsRestoreLinker.Result.ReviewRequired)
@@ -77,7 +77,22 @@ class RoomSmsRestoreLinkerTest {
     }
 
     @Test
-    fun conflictingProviderIdentityOrSimRequiresReview() = runBlocking {
+    fun deletedRoomRowIsNotResurrected() = runBlocking {
+        val id = db.messageDao().insert(current().copy(deletedAt = 42))
+        assertThat(linker.link(backup, 50, 2)).isEqualTo(RoomSmsRestoreLinker.Result.ReviewRequired)
+        assertThat(db.messageDao().getById(id)?.deletedAt).isEqualTo(42)
+    }
+
+    @Test
+    fun conflictingVerifiedSubscriptionRequiresReview() = runBlocking {
+        val id = db.messageDao().insert(current().copy(subscriptionId = 3))
+        assertThat(linker.link(backup, 50, 2, verifiedProviderSubscriptionId = 7))
+            .isEqualTo(RoomSmsRestoreLinker.Result.ReviewRequired)
+        assertThat(db.messageDao().getById(id)?.systemSmsId).isNull()
+    }
+
+    @Test
+    fun reusedProviderIdentityRequiresReview() = runBlocking {
         db.messageDao().insert(current(body = "different", systemId = 50))
         assertThat(linker.link(backup, 50, 2)).isEqualTo(RoomSmsRestoreLinker.Result.ReviewRequired)
         assertThat(db.messageDao().getAll()).hasSize(1)
