@@ -4,7 +4,7 @@ import android.content.Context
 import android.provider.Telephony
 import app.clearsms.data.backup.SmsRestoreCoordinator
 import app.clearsms.data.db.MessageEntity
-import app.clearsms.data.repository.BlockedKeywords
+import app.clearsms.data.prefs.BlockedKeywords
 import app.clearsms.data.repository.ImportedSmsRow
 import app.clearsms.data.repository.MessageRepositoryImpl
 import app.clearsms.di.IoDispatcher
