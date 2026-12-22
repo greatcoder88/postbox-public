@@ -241,7 +241,7 @@ class SenderBlockingIngestionTest {
     fun `the import path keeps blocked sender rows visible when the bin is off`() =
         runBlocking<Unit> {
             binEnabled = false
-            blocked = setOf("SPAMCO")
+            blockedSenders = setOf("SPAMCO")
             val snapshot = repository.rulesSnapshot()
             val page =
                 listOf(
