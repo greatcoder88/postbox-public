@@ -991,7 +991,7 @@
     <string name="drive_stage_connecting">Connecting to Google Drive…</string>
     <string name="drive_stage_preparing">Preparing your messages and settings…</string>
     <string name="drive_stage_uploading">Uploading and verifying your backup…</string>
-    <string name="drive_stage_upload_waiting">Upload sent, waiting for Drive…</string>
+    <string name="drive_stage_upload_waiting">Upload complete. Waiting for Google Drive…</string>
     <string name="drive_stage_verifying">Verifying backup in Drive…</string>
     <string name="drive_stage_starting">Starting backup…</string>
     <string name="drive_stage_background">You can leave this screen. Android will continue the backup when conditions permit.</string>
