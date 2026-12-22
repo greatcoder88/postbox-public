@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - codex/safe-sms-restore
+      - codex/sms-restore-fixes
   workflow_dispatch:
 
 permissions:

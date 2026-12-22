@@ -4,7 +4,10 @@ import android.content.Context
 import android.provider.Telephony
 import android.telephony.SubscriptionManager
 import android.util.Log
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -13,7 +16,14 @@ import app.clearsms.data.db.ClearSmsDatabase
 import app.clearsms.data.db.MessageEntity
 import app.clearsms.data.db.RuleEntity
 import app.clearsms.data.prefs.SettingsRepositoryImpl
+import app.clearsms.data.repository.ImportedSmsRow
+import app.clearsms.data.repository.MessageRepositoryImpl
+import app.clearsms.data.rules.BundledRuleLoader
+import app.clearsms.data.rules.RuleEngine
 import app.clearsms.data.rules.RuleImporter
+import app.clearsms.domain.categorizer.ContactLookup
+import app.clearsms.domain.categorizer.MessageCategorizer
+import app.clearsms.domain.categorizer.SenderIdLookup
 import app.clearsms.domain.model.Category
 import app.clearsms.domain.model.ThemeMode
 import app.clearsms.sms.DefaultSmsAppHelper
@@ -25,7 +35,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -424,6 +436,125 @@ class SmsRestoreProviderInstrumentedTest {
             prefsFile.delete()
             recoveryFile.delete()
         }
+    }
+
+    @Test
+    fun postRestoreCatchUpKeepsBlockedSenderAndKeywordMessagesVisible() = runBlocking {
+        val ts = System.currentTimeMillis() - 420_000L
+        val json = Json { ignoreUnknownKeys = true }
+        val noopStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flowOf(emptyPreferences())
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = emptyPreferences()
+        }
+        val deletedSystemIds = mutableListOf<Long>()
+        var binEnabled = true
+
+        val repository = MessageRepositoryImpl(
+            database = db,
+            categorizer = MessageCategorizer(
+                ruleEngine = RuleEngine(),
+                senderIdLookup = SenderIdLookup { null },
+                contactLookup = ContactLookup { false },
+            ),
+            bundledRuleLoader = BundledRuleLoader(context, db.ruleDao(), json, noopStore),
+            json = json,
+            systemSmsDeleter = { ids ->
+                deletedSystemIds += ids
+                ids.size
+            },
+            blockedSenders = { setOf(TEST_ADDRESS) },
+            blockedKeywords = { setOf("loan offer") },
+            recycleBinEnabled = { binEnabled },
+        )
+
+        // Restore two messages into the real Android SMS provider and Room:
+        // one matching a blocked sender and one matching a blocked keyword.
+        val restoredMessages = listOf(
+            syntheticBackup(300L, ts, Telephony.Sms.MESSAGE_TYPE_INBOX, "synthetic-restored-blocked-sender"),
+            syntheticBackup(301L, ts + 5_000L, Telephony.Sms.MESSAGE_TYPE_INBOX, "synthetic loan offer restored"),
+        )
+        val restoreOutcome = SmsRestoreSession(context, db, journal).apply(UUID.randomUUID(), restoredMessages)
+        assertThat(restoreOutcome.needsReview).isFalse()
+        assertThat(restoreOutcome.inserted).isEqualTo(2)
+        assertThat(queryTestRows()).hasSize(2)
+
+        // Also place two unlinked messages directly in Android's SMS provider
+        // so catch-up import encounters both linked and unlinked blocked rows.
+        fun insertUnlinked(body: String, date: Long): Long {
+            val values = android.content.ContentValues().apply {
+                put(Telephony.Sms.ADDRESS, TEST_ADDRESS)
+                put(Telephony.Sms.BODY, body)
+                put(Telephony.Sms.DATE, date)
+                put(Telephony.Sms.READ, 1)
+                put(Telephony.Sms.SEEN, 1)
+                put(Telephony.Sms.SUBSCRIPTION_ID, SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+            }
+            return context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values)!!.lastPathSegment!!.toLong()
+        }
+        val unlinkedBinOnId = insertUnlinked("synthetic loan offer bin-on", ts + 10_000L)
+        val unlinkedBinOffId = insertUnlinked("synthetic loan offer bin-off", ts + 15_000L)
+
+        val snapshot = repository.rulesSnapshot()
+        // Run catch-up import with recycle bin ON.
+        binEnabled = true
+        val restoredSystemIds = db.messageDao().getAll().mapNotNull { it.systemSmsId }
+        val pageBinOn = listOf(
+            ImportedSmsRow(
+                systemSmsId = restoredSystemIds[0],
+                sender = TEST_ADDRESS,
+                body = "synthetic-restored-blocked-sender",
+                timestampMs = ts,
+                isRead = true,
+                enriched = repository.classify(snapshot, TEST_ADDRESS, "synthetic-restored-blocked-sender", ts),
+                delivered = false,
+            ),
+            ImportedSmsRow(
+                systemSmsId = unlinkedBinOnId,
+                sender = TEST_ADDRESS,
+                body = "synthetic loan offer bin-on",
+                timestampMs = ts + 10_000L,
+                isRead = true,
+                enriched = repository.classify(snapshot, TEST_ADDRESS, "synthetic loan offer bin-on", ts + 10_000L),
+                delivered = false,
+            ),
+        )
+        repository.persistImportedPage(pageBinOn)
+
+        // Run catch-up import with recycle bin OFF.
+        binEnabled = false
+        val pageBinOff = listOf(
+            ImportedSmsRow(
+                systemSmsId = restoredSystemIds[1],
+                sender = TEST_ADDRESS,
+                body = "synthetic loan offer restored",
+                timestampMs = ts + 5_000L,
+                isRead = true,
+                enriched = repository.classify(snapshot, TEST_ADDRESS, "synthetic loan offer restored", ts + 5_000L),
+                delivered = false,
+            ),
+            ImportedSmsRow(
+                systemSmsId = unlinkedBinOffId,
+                sender = TEST_ADDRESS,
+                body = "synthetic loan offer bin-off",
+                timestampMs = ts + 15_000L,
+                isRead = true,
+                enriched = repository.classify(snapshot, TEST_ADDRESS, "synthetic loan offer bin-off", ts + 15_000L),
+                delivered = false,
+            ),
+        )
+        repository.persistImportedPage(pageBinOff)
+
+        // Nothing may be deleted from Android's SMS store or moved to the bin.
+        assertThat(deletedSystemIds).isEmpty()
+        assertThat(queryTestRows()).hasSize(4)
+        assertThat(repository.observeBin().first()).isEmpty()
+        val visible = repository.observeInbox(null, false).first()
+        assertThat(visible.map { it.body }).containsAtLeast(
+            "synthetic-restored-blocked-sender",
+            "synthetic loan offer restored",
+            "synthetic loan offer bin-on",
+            "synthetic loan offer bin-off",
+        )
     }
 
     companion object {

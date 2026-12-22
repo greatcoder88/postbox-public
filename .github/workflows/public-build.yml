@@ -34,6 +34,8 @@ jobs:
           --tests 'app.clearsms.sms.TelephonyWriterSubscriptionTest'
           --tests 'app.clearsms.data.backup.SmsBackupMetadataLookupTest'
           --tests 'app.clearsms.data.backup.AndroidSmsBackupReaderTest'
+          --tests 'app.clearsms.data.repository.KeywordBlockingIngestionTest'
+          --tests 'app.clearsms.data.repository.SenderBlockingIngestionTest'
           --tests 'app.clearsms.data.backup.SmsRestorePlannerTest'
           --tests 'app.clearsms.data.backup.SmsDuplicateGroupPolicyTest'
           --tests 'app.clearsms.data.backup.SmsProviderSnapshotTest'
