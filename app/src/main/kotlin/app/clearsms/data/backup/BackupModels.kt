@@ -39,7 +39,7 @@ data class BackupDocument(
          * changes incompatibly; restore rejects documents newer than this
          * and migrates (or defaults) older ones in [BackupManager.importFrom].
          */
-        const val FORMAT_VERSION = 1
+        const val FORMAT_VERSION = 2
     }
 }
 
@@ -58,6 +58,15 @@ data class MessageBackup(
     val extractedOtp: String? = null,
     val extractedDataJson: String? = null,
     val isBlockedSender: Boolean = false,
+    /** Provider-verified SMS type (1 received, 2 sent); null means unknown. */
+    val smsType: Int? = null,
+    /** Source-device subscription id; never assume it identifies a SIM on another phone. */
+    val sourceSubscriptionId: Int? = null,
+    val sourceDateSent: Long? = null,
+    /** Local app state is a hint only; older restores may have defaulted it. */
+    val appOutgoingHint: Boolean? = null,
+    /** Source-device id retained as a hint, never applied on another phone. */
+    val appSubscriptionIdHint: Int? = null,
 )
 
 @Serializable
@@ -155,7 +164,7 @@ internal inline fun <reified T : Enum<T>> RestoreIssues.enumOrNull(value: String
     return resolved
 }
 
-internal fun MessageEntity.toBackup() =
+internal fun MessageEntity.toBackup(metadata: SmsBackupMetadataLookup.Metadata? = null) =
     MessageBackup(
         id,
         threadId,
@@ -170,6 +179,11 @@ internal fun MessageEntity.toBackup() =
         extractedOtp,
         extractedDataJson,
         isBlockedSender,
+        metadata?.type,
+        metadata?.subscriptionId,
+        metadata?.dateSent,
+        isOutgoing,
+        subscriptionId?.takeIf { it >= 0 },
     )
 
 internal fun MessageBackup.toEntity(issues: RestoreIssues) =
@@ -187,6 +201,8 @@ internal fun MessageBackup.toEntity(issues: RestoreIssues) =
         extractedOtp = extractedOtp,
         extractedDataJson = extractedDataJson,
         isBlockedSender = isBlockedSender,
+        isOutgoing = smsType == 2,
+        dateSent = if (smsType == 1) sourceDateSent else null,
     )
 
 internal fun AccountEntity.toBackup() =

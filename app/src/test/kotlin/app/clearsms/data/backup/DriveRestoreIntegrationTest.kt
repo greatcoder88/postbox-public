@@ -85,6 +85,20 @@ class DriveRestoreIntegrationTest {
         body = "synthetic $id", timestamp = id, category = Category.PERSONAL,
     )
 
+    @Test fun `pruning preserves active and unknown staged files and the recovery copy`() {
+        val directory = File(context.filesDir, "drive-restore-pending").apply { mkdirs() }
+        val finished = UUID.randomUUID()
+        val active = UUID.randomUUID()
+        val unknown = UUID.randomUUID()
+        listOf(finished, active, unknown).forEach { File(directory, "$it.zip").writeText("staged") }
+        recoveryFile.writeText("recovery")
+        service.pruneFinishedPendingRestores { it == finished }
+        assertThat(File(directory, "$finished.zip").exists()).isFalse()
+        assertThat(File(directory, "$active.zip").exists()).isTrue()
+        assertThat(File(directory, "$unknown.zip").exists()).isTrue()
+        assertThat(recoveryFile.readText()).isEqualTo("recovery")
+    }
+
     @Test fun `restore replaces local data and recovery restores the previous state`() = runBlocking<Unit> {
         db.messageDao().insert(message(1))
         repo.setTheme(ThemeMode.DARK)
@@ -153,6 +167,8 @@ class DriveRestoreIntegrationTest {
         db.messageDao().insert(message(3))
         val result = worker(id).doWork()
         assertThat(result).isInstanceOf(ListenableWorker.Result.Failure::class.java)
+        assertThat(java.io.File(context.filesDir, "drive-restore-pending/$id.zip").exists()).isFalse()
+        assertThat(service.hasRecovery()).isTrue()
         assertThat(safety.getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)).isTrue()
         assertThat(db.messageDao().getAll().map { it.id }).containsExactly(1L, 3L)
         val nextDriveAttempt = UUID.randomUUID()
@@ -179,6 +195,7 @@ class DriveRestoreIntegrationTest {
         service.savePendingRestore(id, preview)
         val safety = context.getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, Context.MODE_PRIVATE)
         assertThat(worker(id).doWork()).isInstanceOf(ListenableWorker.Result.Success::class.java)
+        assertThat(java.io.File(context.filesDir, "drive-restore-pending/$id.zip").exists()).isFalse()
         assertThat(safety.getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, true)).isFalse()
         assertThat(safety.getLong(DriveRestoreWorker.KEY_COMPLETED_AT, 0L)).isGreaterThan(0L)
         assertThat(safety.getBoolean(DriveRestoreWorker.KEY_COMPLETED_FROM_RECOVERY, true)).isFalse()

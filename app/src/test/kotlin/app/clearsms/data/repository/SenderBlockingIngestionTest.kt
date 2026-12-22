@@ -222,22 +222,47 @@ class SenderBlockingIngestionTest {
 
             val inserted = repository.persistImportedPage(page)
 
+            // Existing Android messages from a blocked sender stay visible in
+            // PostBox and remain in the provider during import/catch-up sync.
             assertThat(inserted).hasSize(3)
             val blockedRows = inserted.filter { it.normalizedSender == "SPAMCO" }
             assertThat(blockedRows).hasSize(2)
             blockedRows.forEach { row ->
                 assertThat(row.isBlockedSender).isTrue()
-                assertThat(row.deletedAt).isNotNull()
+                assertThat(row.deletedAt).isNull()
             }
-            // The catch-up fresh filter skips blocked/binned rows via these
-            // exact fields (see SystemSmsImporter), so nothing notifies.
             assertThat(inserted.single { it.normalizedSender == "OKBANK" }.deletedAt).isNull()
+            assertThat(repository.observeInbox(null, false).first()).hasSize(2)
+            assertThat(repository.observeBin().first()).isEmpty()
+            assertThat(deletedSystemIds).isEmpty()
+        }
+
+    @Test
+    fun `the import path keeps blocked sender rows visible when the bin is off`() =
+        runBlocking<Unit> {
+            binEnabled = false
+            blockedSenders = setOf("SPAMCO")
+            val snapshot = repository.rulesSnapshot()
+            val page =
+                listOf(
+                    ImportedSmsRow(
+                        systemSmsId = 11L,
+                        sender = "BX-SPAMCO",
+                        body = "existing blocked message",
+                        timestampMs = 1_000L,
+                        isRead = false,
+                        enriched = repository.classify(snapshot, "BX-SPAMCO", "existing blocked message", 1_000L),
+                        delivered = false,
+                    ),
+                )
+
+            val inserted = repository.persistImportedPage(page)
+
+            assertThat(inserted).hasSize(1)
+            assertThat(inserted.single().isBlockedSender).isTrue()
+            assertThat(inserted.single().deletedAt).isNull()
             assertThat(repository.observeInbox(null, false).first()).hasSize(1)
-            assertThat(repository.observeBin().first()).hasSize(2)
-            // Blocked history derives nothing.
-            assertThat(db.transactionDao().getAll()).isEmpty()
-            // Provider copies of the binned rows were removed.
-            assertThat(deletedSystemIds).containsExactly(1L, 2L)
+            assertThat(deletedSystemIds).isEmpty()
         }
 
     @Test

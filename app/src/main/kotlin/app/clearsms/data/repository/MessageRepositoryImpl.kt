@@ -1261,17 +1261,14 @@ class MessageRepositoryImpl(
      */
     internal suspend fun persistImportedPage(page: List<ImportedSmsRow>): List<MessageEntity> {
         if (page.isEmpty()) return emptyList()
-        // Keyword- and sender-blocked rows follow the same delete semantics
-        // as the live path: bin ON -> inserted born-deleted (resting in the
-        // bin, no derived rows); bin OFF -> not inserted at all. Their
-        // provider copies are removed after the page commits. The blocklist
-        // set is read (and normalized) ONCE per page.
-        val keywords = blockedKeywords()
+        // History import and catch-up sync treat Android's SMS store as the
+        // source of truth: blocking a sender or keyword must never delete or
+        // hide messages already present in Android's SMS database (whether
+        // already linked in Room or not, and whether the recycle bin is on or
+        // off). Newly received blocked messages are handled separately in the
+        // live ingestion path.
         val blockedEntries = blockedSenders()
         val isBlocked = SenderNormalizer.matcher(blockedEntries)
-        val binEnabled = if (keywords.isEmpty() && blockedEntries.isEmpty()) false else recycleBinEnabled()
-        val droppedSystemIds = mutableListOf<Long>()
-        val binnedIds = mutableListOf<Long>()
         val inserted =
             database.withTransaction {
                 var maxThreadId = messageDao.maxThreadId() ?: 0L
@@ -1297,28 +1294,24 @@ class MessageRepositoryImpl(
                         if (anchored != null && anchored.none { it.threadId == threadId && it.normalizedSender == normalized }) {
                             anchored += ThreadAnchor(threadId, normalized)
                         }
-                        // Applies to outgoing rows too: blocking bins the
-                        // WHOLE conversation, so an import must not leave a
-                        // ghost thread of only your own sent messages.
                         val senderBlocked = isBlocked(row.sender)
                         val enriched = row.enriched
                         if (enriched != null) {
-                            val born = senderBlocked || BlockedKeywords.matches(row.body, keywords)
                             MessageEntity(
                                 threadId = threadId,
                                 sender = row.sender,
                                 normalizedSender = normalized,
                                 body = row.body,
                                 timestamp = row.timestampMs,
-                                isRead = if (born) true else row.isRead,
+                                isRead = row.isRead,
                                 category = enriched.result.category,
                                 subCategory = enriched.result.subCategory,
                                 extractedOtp = enriched.otpCode,
                                 extractedDataJson = encodeExtracted(enriched.extracted),
                                 isBlockedSender = senderBlocked,
                                 systemSmsId = row.systemSmsId,
-                                deletedAt = if (born) row.timestampMs else null,
-                                providerDeletePending = born,
+                                deletedAt = null,
+                                providerDeletePending = false,
                                 subscriptionId = row.subscriptionId,
                                 dateSent = row.dateSentMs,
                                 providerThreadId = anchor,
@@ -1337,8 +1330,8 @@ class MessageRepositoryImpl(
                                 isBlockedSender = senderBlocked,
                                 systemSmsId = row.systemSmsId,
                                 isOutgoing = true,
-                                deletedAt = if (senderBlocked) row.timestampMs else null,
-                                providerDeletePending = senderBlocked,
+                                deletedAt = null,
+                                providerDeletePending = false,
                                 deliveryStatus =
                                     if (row.delivered) DeliveryStatus.DELIVERED else DeliveryStatus.SENT,
                                 subscriptionId = row.subscriptionId,
@@ -1352,38 +1345,17 @@ class MessageRepositoryImpl(
                 // insertAllIgnore would silently skip the newcomer (a
                 // permanently missing message in a catch-up import).
                 releaseReusedSystemIds(page)
-                val toInsert =
-                    entities.map { entity ->
-                        if (entity.deletedAt != null && !binEnabled) {
-                            // Bin off: the row is dropped, never inserted.
-                            entity.systemSmsId?.let { droppedSystemIds += it }
-                            null
-                        } else {
-                            entity
-                        }
-                    }
-                val ids = messageDao.insertAllIgnore(toInsert.filterNotNull())
+                val ids = messageDao.insertAllIgnore(entities)
                 val insertedList = ArrayList<MessageEntity>(entities.size)
-                var idIndex = 0
-                toInsert.forEachIndexed { index, entity ->
-                    if (entity == null) return@forEachIndexed
-                    val id = ids[idIndex++]
+                entities.forEachIndexed { index, entity ->
+                    val id = ids[index]
                     if (id == -1L) return@forEachIndexed
                     insertedList += entity.copy(id = id)
-                    if (entity.deletedAt != null) {
-                        // Keyword-binned: rests in the bin, derives NOTHING.
-                        binnedIds += id
-                        return@forEachIndexed
-                    }
                     val row = page[index]
                     row.enriched?.let { persistDerived(id, row.timestampMs, it) }
                 }
                 insertedList
             }
-        // Provider copies of keyword-blocked rows are removed after the page
-        // commits - the same order the committed-delete path uses.
-        commitStagedDelete(binnedIds, toBin = true)
-        deleteFromProvider(droppedSystemIds)
         return inserted
     }
 
@@ -2192,6 +2164,8 @@ class MessageRepositoryImpl(
      * EXISTS-over-rows check evaporated the block when its thread was
      * deleted.
      */
+    internal suspend fun currentBlockedKeywords(): Set<String> = blockedKeywords()
+
     private suspend fun isSenderBlocked(sender: String): Boolean = SenderNormalizer.matchesAny(blockedSenders(), sender)
 
     private fun deleteAttachmentFiles(messageIds: List<Long>) {

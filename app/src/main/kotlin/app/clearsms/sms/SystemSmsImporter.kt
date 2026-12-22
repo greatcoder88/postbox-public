@@ -2,7 +2,9 @@ package app.clearsms.sms
 
 import android.content.Context
 import android.provider.Telephony
+import app.clearsms.data.backup.SmsRestoreCoordinator
 import app.clearsms.data.db.MessageEntity
+import app.clearsms.data.prefs.BlockedKeywords
 import app.clearsms.data.repository.ImportedSmsRow
 import app.clearsms.data.repository.MessageRepositoryImpl
 import app.clearsms.di.IoDispatcher
@@ -113,6 +115,11 @@ class SystemSmsImporter
          */
         suspend fun importAll(onProgress: suspend (imported: Int, total: Int) -> Unit = { _, _ -> }): ImportResult =
             withContext(ioDispatcher) {
+                if (SmsRestoreCoordinator.isRestoreActive()) {
+                    // Never race an active restore. Leave the checkpoint
+                    // untouched so a later catch-up import resumes cleanly.
+                    return@withContext ImportResult(0, emptyList(), 0, initialRun = false)
+                }
                 val checkpoint = checkpointStore.get()
                 val remaining = countRemaining(checkpoint.lastSystemSmsId)
                 val total = checkpoint.processedCount + remaining
@@ -134,6 +141,8 @@ class SystemSmsImporter
                 val watermark = repository.newestTimestamp()
 
                 val snapshot = repository.rulesSnapshot()
+                val blockedKeywords =
+                    if (watermark != null) repository.currentBlockedKeywords() else emptySet()
                 val parallelism = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
                 val classifyDispatcher = Dispatchers.Default.limitedParallelism(parallelism)
 
@@ -174,21 +183,18 @@ class SystemSmsImporter
                                     }
                                 }.awaitAll()
                         }
-                    val insertedEntities = repository.persistImportedPage(rows)
+                    val insertedEntities =
+                        SmsRestoreCoordinator.tryWithImportPage {
+                            repository.persistImportedPage(rows)
+                        } ?: break
                     inserted += insertedEntities.size
                     if (watermark != null) {
                         for (entity in insertedEntities) {
-                            // deletedAt != null = keyword-binned at import:
-                            // never "fresh", never notified. A muted sender is
-                            // not fresh either: the summary is the one catch-up
-                            // notification that never sees a sender, so the
-                            // mute must be applied where the count is made.
-                            if (entity.isOutgoing ||
-                                entity.isBlockedSender ||
-                                entity.deletedAt != null ||
-                                entity.timestamp <= watermark ||
-                                mutedSenderGate.isMuted(entity.sender)
-                            ) {
+                            // History/catch-up keeps blocked-keyword rows visible
+                            // (deletedAt == null), so filter them here explicitly
+                            // so they never generate a catch-up notification. A
+                            // muted sender is excluded here for the same reason.
+                            if (shouldSkipCatchUpNotification(entity, watermark, blockedKeywords, mutedSenderGate.isMuted(entity.sender))) {
                                 continue
                             }
                             freshCount++
@@ -341,6 +347,25 @@ class SystemSmsImporter
 
             /** Inbox and sent rows past the checkpoint; drafts/outbox/failed are skipped. */
             private val SELECTION = "${Telephony.Sms._ID} > ? AND $IMPORTED_TYPES_SELECTION"
+
+            /**
+             * Returns true when a newly imported row must not trigger a
+             * catch-up notification. Because history import keeps
+             * blocked-keyword messages visible (`deletedAt == null`), keyword
+             * matching must be checked explicitly alongside sender block/mute.
+             */
+            internal fun shouldSkipCatchUpNotification(
+                entity: MessageEntity,
+                watermark: Long,
+                blockedKeywords: Set<String>,
+                senderMuted: Boolean,
+            ): Boolean =
+                entity.isOutgoing ||
+                    entity.isBlockedSender ||
+                    entity.deletedAt != null ||
+                    entity.timestamp <= watermark ||
+                    senderMuted ||
+                    BlockedKeywords.matches(entity.body, blockedKeywords)
 
             private val PROJECTION =
                 arrayOf(

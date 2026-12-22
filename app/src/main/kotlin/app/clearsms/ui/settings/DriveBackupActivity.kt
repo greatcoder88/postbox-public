@@ -76,9 +76,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import java.text.NumberFormat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
@@ -128,7 +131,21 @@ private fun DriveSectionHeading(title: String, icon: ImageVector) {
     }
 }
 
-private data class RestoreUiOutcome(val messages: Int, val settings: Int, val skipped: Int, val defaulted: Int)
+private data class RestoreUiOutcome(
+    val messages: Int,
+    val settings: Int,
+    val skipped: Int,
+    val defaulted: Int,
+    val providerInserted: Int = 0,
+    val smsDeferred: Int = 0,
+    val unknownDirection: Int = 0,
+    val needsReview: Boolean = false,
+    val providerAssignedSim: Int = 0,
+    val deferredDuplicate: Int = 0,
+    val deferredDeleted: Int = 0,
+    val deferredConflict: Int = 0,
+    val roomOnly: Int = 0,
+)
 
 /** In-progress integrated Drive backup screen. */
 @AndroidEntryPoint
@@ -159,6 +176,19 @@ class DriveBackupActivity : ComponentActivity() {
     private var restoreBusy by mutableStateOf(false)
     private var restoreRunning by mutableStateOf(false)
     private var restoreStage by mutableStateOf("")
+    private var restoreProgressCurrent by mutableStateOf(0)
+    private var restoreProgressTotal by mutableStateOf(0)
+    private var restoreProgressAdded by mutableStateOf(0)
+    private var restoreProgressSkipped by mutableStateOf(0)
+    private var backupProgressCurrent by mutableStateOf(0)
+    private var backupProgressTotal by mutableStateOf(0)
+    private var backupBytesCurrent by mutableStateOf(0L)
+    private var backupBytesTotal by mutableStateOf(0L)
+    private var backupUploading by mutableStateOf(false)
+    private var automaticProgressCurrent by mutableStateOf(0)
+    private var automaticProgressTotal by mutableStateOf(0)
+    private var automaticBytesCurrent by mutableStateOf(0L)
+    private var automaticBytesTotal by mutableStateOf(0L)
     private var restoreNeedsRecovery by mutableStateOf(false)
     private var restoreAuthPending by mutableStateOf(false)
     private var scheduleStatus by mutableStateOf("")
@@ -171,10 +201,14 @@ class DriveBackupActivity : ComponentActivity() {
     private var afterAccountChoice: (() -> Unit)? = null
     private var preserveConnectionOnFailure = false
     private var requestedAccountEmail: String? = null
+    private var pendingAction: String? = null
+    private var pendingScheduleDays = 0L
+    private var waitingFor: String? = null
 
     private val accountPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val next = afterAccountChoice
         afterAccountChoice = null
+        waitingFor = null
         busy = false
         val email = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
         if (result.resultCode == Activity.RESULT_OK && !email.isNullOrBlank() && next != null) {
@@ -190,9 +224,11 @@ class DriveBackupActivity : ComponentActivity() {
             scheduleAuthPending = false
             scheduleStatus = getString(R.string.drive_check_cancelled)
         }
+        if (result.resultCode != Activity.RESULT_OK || email.isNullOrBlank() || next == null) pendingAction = null
     }
 
     private val authorization = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        waitingFor = null
         try {
             val auth = DriveAuthorization.resultFromIntent(this, result.data)
             acceptAuthorization(auth)
@@ -205,6 +241,7 @@ class DriveBackupActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch(Dispatchers.IO) { backup.pruneFinishedPendingRestores() }
         val prefs = getSharedPreferences(DriveBackupWorker.PREFS, MODE_PRIVATE)
         connected = prefs.getBoolean("connected", false)
         accountEmail = prefs.getString("account_email", "") ?: ""
@@ -217,22 +254,33 @@ class DriveBackupActivity : ComponentActivity() {
             "restore_recovery" -> getString(R.string.drive_restore_blocked_backup)
             else -> getString(R.string.drive_backup_ready)
         }
+        restorePendingAuthorization(savedInstanceState)
         hasRecovery = backup.hasRecovery()
-        restoreNeedsRecovery = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE).getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
+        val safetyPrefs = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE)
+        restoreNeedsRecovery = safetyPrefs.getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
         if (restoreNeedsRecovery) {
             status = getString(R.string.drive_restore_blocked_backup)
-            restoreStatus = getString(R.string.drive_backup_partial)
+            val savedReason = safetyPrefs.getString(DriveRestoreWorker.KEY_ERROR_REASON, null)
+            val base = getString(R.string.drive_backup_partial)
+            restoreStatus = if (!savedReason.isNullOrBlank()) "$base ($savedReason)" else base
         }
         WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData(DriveBackupWorker.MANUAL_WORK_NAME)
             .observe(this) { infos ->
                 val work = infos.lastOrNull() ?: return@observe
                 backupRunning = work.state == WorkInfo.State.RUNNING || work.state == WorkInfo.State.ENQUEUED || work.state == WorkInfo.State.BLOCKED
+                val rawStage = work.progress.getString(DriveBackupWorker.KEY_STAGE)
+                backupUploading = work.state == WorkInfo.State.RUNNING && rawStage == "uploading"
+                backupProgressCurrent = if (work.state == WorkInfo.State.RUNNING && rawStage == "preparing") work.progress.getInt(DriveBackupWorker.KEY_PROGRESS_CURRENT, 0) else 0
+                backupProgressTotal = if (work.state == WorkInfo.State.RUNNING && rawStage == "preparing") work.progress.getInt(DriveBackupWorker.KEY_PROGRESS_TOTAL, 0) else 0
+                backupBytesCurrent = if (backupUploading) work.progress.getLong(DriveBackupWorker.KEY_BYTES_CURRENT, 0L) else 0L
+                backupBytesTotal = if (backupUploading) work.progress.getLong(DriveBackupWorker.KEY_BYTES_TOTAL, 0L) else 0L
                 backupStage = when {
                     work.state == WorkInfo.State.ENQUEUED || work.state == WorkInfo.State.BLOCKED -> getString(R.string.drive_stage_waiting)
-                    work.state == WorkInfo.State.RUNNING -> when (work.progress.getString(DriveBackupWorker.KEY_STAGE)) {
+                    work.state == WorkInfo.State.RUNNING -> when (rawStage) {
                         "connecting" -> getString(R.string.drive_stage_connecting)
-                        "preparing" -> getString(R.string.drive_stage_preparing)
-                        "uploading" -> getString(R.string.drive_stage_uploading)
+                        "preparing" -> getString(R.string.drive_progress_backup_preparing)
+                        "uploading" -> getString(R.string.drive_progress_backup_uploading)
+                        "verifying" -> getString(R.string.drive_stage_verifying)
                         else -> getString(R.string.drive_stage_starting)
                     }
                     else -> ""
@@ -254,13 +302,23 @@ class DriveBackupActivity : ComponentActivity() {
                 val work = infos.lastOrNull()
                 automaticRunning = work?.state == WorkInfo.State.RUNNING
                 if (automaticRunning) {
-                    automaticStage = when (work?.progress?.getString(DriveBackupWorker.KEY_STAGE)) {
+                    val rawAutoStage = work?.progress?.getString(DriveBackupWorker.KEY_STAGE)
+                    automaticProgressCurrent = if (rawAutoStage == "preparing") work?.progress?.getInt(DriveBackupWorker.KEY_PROGRESS_CURRENT, 0) ?: 0 else 0
+                    automaticProgressTotal = if (rawAutoStage == "preparing") work?.progress?.getInt(DriveBackupWorker.KEY_PROGRESS_TOTAL, 0) ?: 0 else 0
+                    automaticBytesCurrent = if (rawAutoStage == "uploading") work?.progress?.getLong(DriveBackupWorker.KEY_BYTES_CURRENT, 0L) ?: 0L else 0L
+                    automaticBytesTotal = if (rawAutoStage == "uploading") work?.progress?.getLong(DriveBackupWorker.KEY_BYTES_TOTAL, 0L) ?: 0L else 0L
+                    automaticStage = when (rawAutoStage) {
                         "connecting" -> getString(R.string.drive_stage_connecting)
-                        "preparing" -> getString(R.string.drive_stage_preparing)
-                        "uploading" -> getString(R.string.drive_stage_uploading)
+                        "preparing" -> getString(R.string.drive_progress_backup_preparing)
+                        "uploading" -> getString(R.string.drive_progress_backup_uploading)
+                        "verifying" -> getString(R.string.drive_stage_verifying)
                         else -> getString(R.string.drive_stage_starting)
                     }
                 } else if (!backupRunning) {
+                    automaticProgressCurrent = 0
+                    automaticProgressTotal = 0
+                    automaticBytesCurrent = 0L
+                    automaticBytesTotal = 0L
                     lastBackup = prefs.getLong(DriveBackupWorker.KEY_LAST_SUCCESS, 0L)
                     connected = prefs.getBoolean("connected", false)
                     status = if (restoreNeedsRecovery) getString(R.string.drive_restore_blocked_backup) else when (prefs.getString(DriveBackupWorker.KEY_LAST_ERROR, "")) {
@@ -282,13 +340,47 @@ class DriveBackupActivity : ComponentActivity() {
                         restoreRunning = false
                         val saved = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE)
                         if (!restoreNeedsRecovery && saved.getString("completed_id", null) == pendingId) {
-                            val result = RestoreUiOutcome(saved.getInt(DriveRestoreWorker.KEY_MESSAGES, 0), saved.getInt(DriveRestoreWorker.KEY_SETTINGS, 0), saved.getInt(DriveRestoreWorker.KEY_SKIPPED, 0), saved.getInt(DriveRestoreWorker.KEY_DEFAULTED, 0))
+                            val result = RestoreUiOutcome(
+                                messages = saved.getInt(DriveRestoreWorker.KEY_MESSAGES, 0),
+                                settings = saved.getInt(DriveRestoreWorker.KEY_SETTINGS, 0),
+                                skipped = saved.getInt(DriveRestoreWorker.KEY_SKIPPED, 0),
+                                defaulted = saved.getInt(DriveRestoreWorker.KEY_DEFAULTED, 0),
+                                providerInserted = saved.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, 0),
+                                smsDeferred = saved.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, 0),
+                                unknownDirection = saved.getInt(DriveRestoreWorker.KEY_UNKNOWN_DIRECTION, 0),
+                                needsReview = saved.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, false),
+                                providerAssignedSim = saved.getInt(DriveRestoreWorker.KEY_PROVIDER_ASSIGNED_SIM, 0),
+                                deferredDuplicate = saved.getInt(DriveRestoreWorker.KEY_DEFERRED_DUPLICATE, 0),
+                                deferredDeleted = saved.getInt(DriveRestoreWorker.KEY_DEFERRED_DELETED, 0),
+                                deferredConflict = saved.getInt(DriveRestoreWorker.KEY_DEFERRED_CONFLICT, 0),
+                                roomOnly = saved.getInt(DriveRestoreWorker.KEY_ROOM_ONLY, 0),
+                            )
                             lastRestoreOutcome = result
                             restoreCompletedAt = saved.getLong(DriveRestoreWorker.KEY_COMPLETED_AT, 0L)
                             completedFromRecovery = saved.getBoolean(DriveRestoreWorker.KEY_COMPLETED_FROM_RECOVERY, false)
-                            restoreStatus = getString(R.string.drive_restore_summary, result.messages, result.settings)
+                            val baseSummary =
+                                if (result.providerInserted > 0 || result.smsDeferred > 0 || result.providerAssignedSim > 0) {
+                                    getString(
+                                        R.string.drive_restore_summary_provider,
+                                        result.messages,
+                                        result.providerInserted,
+                                        result.smsDeferred,
+                                        result.unknownDirection,
+                                        result.settings,
+                                    )
+                                } else {
+                                    getString(R.string.drive_restore_summary, result.messages, result.settings)
+                                }
+                            restoreStatus =
+                                if (result.providerAssignedSim > 0) {
+                                    "$baseSummary ${getString(R.string.drive_restore_provider_sim_note, result.providerAssignedSim)}"
+                                } else {
+                                    baseSummary
+                                }
                         } else {
-                            restoreStatus = getString(if (restoreNeedsRecovery) R.string.drive_backup_partial else R.string.drive_restore_not_started)
+                            val savedReason = saved.getString(DriveRestoreWorker.KEY_ERROR_REASON, null)
+                            val base = getString(if (restoreNeedsRecovery) R.string.drive_backup_partial else R.string.drive_restore_not_started)
+                            restoreStatus = if (restoreNeedsRecovery && !savedReason.isNullOrBlank()) "$base ($savedReason)" else base
                         }
                     }
                     return@observe
@@ -296,25 +388,93 @@ class DriveBackupActivity : ComponentActivity() {
                 val work = matching ?: active ?: infos.lastOrNull() ?: return@observe
                 restoreRunning = work.state == WorkInfo.State.RUNNING || work.state == WorkInfo.State.ENQUEUED || work.state == WorkInfo.State.BLOCKED
                 if (restoreRunning) {
-                    restoreStage = getString(if (work.state == WorkInfo.State.RUNNING) R.string.drive_stage_restoring_background else R.string.drive_restore_waiting)
+                    val current = work.progress.getInt(DriveRestoreWorker.KEY_PROGRESS_CURRENT, 0)
+                    val total = work.progress.getInt(DriveRestoreWorker.KEY_PROGRESS_TOTAL, 0)
+                    val added = work.progress.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, 0)
+                    val deferred = work.progress.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, 0)
+                    restoreProgressCurrent = current
+                    restoreProgressTotal = total
+                    restoreProgressAdded = added
+                    restoreProgressSkipped = deferred
+                    restoreStage =
+                        when {
+                            work.state == WorkInfo.State.RUNNING ->
+                                getString(R.string.drive_stage_restoring_background)
+                            else ->
+                                getString(R.string.drive_restore_waiting)
+                        }
                     restoreStatus = restoreStage
                 } else if (work.state == WorkInfo.State.SUCCEEDED || work.state == WorkInfo.State.FAILED || work.state == WorkInfo.State.CANCELLED) {
+                    restoreProgressCurrent = 0
+                    restoreProgressTotal = 0
+                    restoreProgressAdded = 0
+                    restoreProgressSkipped = 0
                     hasRecovery = backup.hasRecovery()
                     restoreNeedsRecovery = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE).getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
                     val output = work.outputData
                     if (work.state == WorkInfo.State.SUCCEEDED) {
                         if (status == getString(R.string.drive_restore_blocked_backup)) status = getString(if (lastBackup > 0) R.string.drive_backup_saved else R.string.drive_backup_ready)
-                        val result = RestoreUiOutcome(output.getInt(DriveRestoreWorker.KEY_MESSAGES, 0), output.getInt(DriveRestoreWorker.KEY_SETTINGS, 0), output.getInt(DriveRestoreWorker.KEY_SKIPPED, 0), output.getInt(DriveRestoreWorker.KEY_DEFAULTED, 0))
+                        val result = RestoreUiOutcome(
+                            messages = output.getInt(DriveRestoreWorker.KEY_MESSAGES, 0),
+                            settings = output.getInt(DriveRestoreWorker.KEY_SETTINGS, 0),
+                            skipped = output.getInt(DriveRestoreWorker.KEY_SKIPPED, 0),
+                            defaulted = output.getInt(DriveRestoreWorker.KEY_DEFAULTED, 0),
+                            providerInserted = output.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, 0),
+                            smsDeferred = output.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, 0),
+                            unknownDirection = output.getInt(DriveRestoreWorker.KEY_UNKNOWN_DIRECTION, 0),
+                            needsReview = output.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, false),
+                            providerAssignedSim = output.getInt(DriveRestoreWorker.KEY_PROVIDER_ASSIGNED_SIM, 0),
+                            deferredDuplicate = output.getInt(DriveRestoreWorker.KEY_DEFERRED_DUPLICATE, 0),
+                            deferredDeleted = output.getInt(DriveRestoreWorker.KEY_DEFERRED_DELETED, 0),
+                            deferredConflict = output.getInt(DriveRestoreWorker.KEY_DEFERRED_CONFLICT, 0),
+                            roomOnly = output.getInt(DriveRestoreWorker.KEY_ROOM_ONLY, 0),
+                        )
                         lastRestoreOutcome = result
                         val restorePrefs = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE)
                         restoreCompletedAt = if (restorePrefs.getString("completed_id", null) == work.id.toString()) restorePrefs.getLong(DriveRestoreWorker.KEY_COMPLETED_AT, 0L) else 0L
                         completedFromRecovery = restorePrefs.getBoolean(DriveRestoreWorker.KEY_COMPLETED_FROM_RECOVERY, false)
-                        restoreStatus = getString(R.string.drive_restore_summary, result.messages, result.settings)
+                        val baseSummary =
+                            if (result.providerInserted > 0 || result.smsDeferred > 0 || result.providerAssignedSim > 0) {
+                                getString(
+                                    R.string.drive_restore_summary_provider,
+                                    result.messages,
+                                    result.providerInserted,
+                                    result.smsDeferred,
+                                    result.unknownDirection,
+                                    result.settings,
+                                )
+                            } else {
+                                getString(R.string.drive_restore_summary, result.messages, result.settings)
+                            }
+                        restoreStatus =
+                            if (result.providerAssignedSim > 0) {
+                                "$baseSummary ${getString(R.string.drive_restore_provider_sim_note, result.providerAssignedSim)}"
+                            } else {
+                                baseSummary
+                            }
                         if (prefs.getString("last_seen_restore_id", null) != work.id.toString()) restoreOutcome = result
                     } else {
                         lastRestoreOutcome = null
+                        val needsReview = output.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, false)
                         val unresolved = output.getBoolean(DriveRestoreWorker.KEY_RECOVERY_REQUIRED, false) || restoreNeedsRecovery
-                        restoreStatus = getString(if (unresolved) R.string.drive_backup_partial else R.string.drive_restore_not_started)
+                        val errorReason = output.getString(DriveRestoreWorker.KEY_ERROR_REASON)
+                            ?: getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE)
+                                .getString(DriveRestoreWorker.KEY_ERROR_REASON, null)
+                        restoreStatus =
+                            when {
+                                needsReview -> getString(
+                                    R.string.drive_restore_needs_review,
+                                    output.getInt(DriveRestoreWorker.KEY_MESSAGES, 0),
+                                    output.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, 0),
+                                    output.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, 0),
+                                )
+                                unresolved && !errorReason.isNullOrBlank() ->
+                                    "${getString(R.string.drive_backup_partial)} ($errorReason)"
+                                unresolved -> getString(R.string.drive_backup_partial)
+                                !errorReason.isNullOrBlank() ->
+                                    "${getString(R.string.drive_restore_not_started)} ($errorReason)"
+                                else -> getString(R.string.drive_restore_not_started)
+                            }
                         if (unresolved) status = getString(R.string.drive_restore_blocked_backup)
                     }
                     prefs.edit().putString("last_seen_restore_id", work.id.toString()).apply()
@@ -380,13 +540,46 @@ class DriveBackupActivity : ComponentActivity() {
                                             }
                                         }
                                         if (!connected) Text(stringResource(R.string.drive_connect_first), style = MaterialTheme.typography.bodySmall)
-                                        val backupMessage = if (backupRunning) backupStage else if (automaticRunning) automaticStage else if (busy && !restoreBusy && !restoreAuthPending && !scheduleAuthPending && !accountFeedbackActive) busyLabel else if (!connected && status == getString(R.string.drive_backup_ready)) "" else status
-                                        if (backupMessage.isNotBlank() && backupMessage != getString(R.string.drive_backup_ready) && backupMessage != getString(R.string.drive_backup_saved)) Text(backupMessage, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-                                        if (backupRunning || automaticRunning || (busy && !restoreBusy && !restoreAuthPending && !scheduleAuthPending && !accountFeedbackActive)) {
-                                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                            if (backupRunning || automaticRunning) Text(stringResource(R.string.drive_stage_background), style = MaterialTheme.typography.bodySmall)
+                                        val isBackupActive = backupRunning || automaticRunning || (busy && !restoreBusy && !restoreAuthPending && !scheduleAuthPending && !accountFeedbackActive)
+                                        val backupMessage = if (backupRunning) backupStage else if (automaticRunning) automaticStage else if (isBackupActive) busyLabel else if (!connected && status == getString(R.string.drive_backup_ready)) "" else status
+                                        if (isBackupActive) {
+                                            val curBytes = if (backupRunning) backupBytesCurrent else if (automaticRunning) automaticBytesCurrent else 0L
+                                            val totBytes = if (backupRunning) backupBytesTotal else if (automaticRunning) automaticBytesTotal else 0L
+                                            val uploadingBytes = totBytes > 0L
+                                            val uploadComplete = uploadingBytes && curBytes >= totBytes
+                                            val cur = if (uploadingBytes) ((curBytes * 100L) / totBytes).toInt().coerceIn(0, 100) else if (backupRunning) backupProgressCurrent else if (automaticRunning) automaticProgressCurrent else 0
+                                            val tot = if (uploadingBytes) 100 else if (backupRunning) backupProgressTotal else if (automaticRunning) automaticProgressTotal else 0
+                                            val numberFormat = NumberFormat.getIntegerInstance()
+                                            val detailLine = when {
+                                                uploadComplete -> stringResource(
+                                                    R.string.drive_progress_bytes_uploaded,
+                                                    android.text.format.Formatter.formatShortFileSize(this@DriveBackupActivity, curBytes),
+                                                    android.text.format.Formatter.formatShortFileSize(this@DriveBackupActivity, totBytes),
+                                                )
+                                                uploadingBytes -> stringResource(
+                                                    R.string.drive_progress_bytes_count,
+                                                    android.text.format.Formatter.formatShortFileSize(this@DriveBackupActivity, curBytes),
+                                                    android.text.format.Formatter.formatShortFileSize(this@DriveBackupActivity, totBytes),
+                                                )
+                                                tot > 0 -> stringResource(R.string.drive_progress_messages_count, numberFormat.format(cur), numberFormat.format(tot))
+                                                else -> null
+                                            }
+                                            DriveProgressCard(
+                                                title = if (uploadComplete) stringResource(R.string.drive_stage_upload_waiting) else backupMessage.ifBlank { stringResource(R.string.drive_stage_starting) },
+                                                current = cur,
+                                                total = tot,
+                                                primaryDetail = detailLine,
+                                                secondaryDetail = null,
+                                                footnote = if (backupRunning || automaticRunning) stringResource(R.string.drive_progress_leave_note) else null,
+                                            )
+                                        } else if (backupMessage.isNotBlank() && backupMessage != getString(R.string.drive_backup_ready) && backupMessage != getString(R.string.drive_backup_saved)) {
+                                            Text(backupMessage, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                                         }
-                                        Button(onClick = { if (connected) authorize { upload() } else authorize {} }, enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning && !restoreNeedsRecovery, modifier = Modifier.fillMaxWidth()) {
+                                        Button(onClick = {
+                                            val shouldUpload = connected
+                                            pendingAction = if (shouldUpload) "upload" else "connect"
+                                            authorize { if (shouldUpload) upload() }
+                                        }, enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning && !restoreNeedsRecovery, modifier = Modifier.fillMaxWidth()) {
                                             if (connected) {
                                                 Icon(Icons.Outlined.CloudUpload, contentDescription = null)
                                                 Spacer(Modifier.width(10.dp))
@@ -447,11 +640,19 @@ class DriveBackupActivity : ComponentActivity() {
                                 val outcome = restoreOutcome
                                 when {
                                     restoreRunning || restoreBusy || (restoreAuthPending && busy) -> {
-                                        Spacer(Modifier.height(40.dp))
-                                        Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp).align(Alignment.CenterHorizontally))
-                                        Text(if (restoreRunning && !restoreBusy) restoreStage else busyLabel, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.CenterHorizontally))
-                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                        if (restoreRunning && !restoreBusy) Text(stringResource(R.string.drive_restore_can_leave), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Spacer(Modifier.height(32.dp))
+                                        Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp).align(Alignment.CenterHorizontally))
+                                        Spacer(Modifier.height(4.dp))
+                                        val numberFormat = NumberFormat.getIntegerInstance()
+                                        val isDeterminate = restoreRunning && !restoreBusy && restoreProgressTotal > 0
+                                        DriveProgressCard(
+                                            title = if (restoreRunning && !restoreBusy) restoreStage else busyLabel,
+                                            current = if (isDeterminate) restoreProgressCurrent else 0,
+                                            total = if (isDeterminate) restoreProgressTotal else 0,
+                                            primaryDetail = if (isDeterminate) stringResource(R.string.drive_progress_messages_count, numberFormat.format(restoreProgressCurrent), numberFormat.format(restoreProgressTotal)) else null,
+                                            secondaryDetail = if (isDeterminate) stringResource(R.string.drive_progress_restore_detail, numberFormat.format(restoreProgressAdded), numberFormat.format(restoreProgressSkipped)) else null,
+                                            footnote = if (restoreRunning && !restoreBusy) stringResource(R.string.drive_restore_can_leave) else null,
+                                        )
                                     }
                                     item != null -> {
                                         Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -489,10 +690,37 @@ class DriveBackupActivity : ComponentActivity() {
                                         TextButton(onClick = { preview = null }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.drive_backup_cancel)) }
                                     }
                                     outcome != null -> {
-                                        Spacer(Modifier.height(40.dp))
+                                        Spacer(Modifier.height(28.dp))
                                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp).align(Alignment.CenterHorizontally)) { Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(14.dp)) }
                                         Text(pluralStringResource(R.plurals.drive_ux_restored_count, outcome.messages, outcome.messages), style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.CenterHorizontally))
                                         Text(pluralStringResource(R.plurals.drive_ux_settings_applied_count, outcome.settings, outcome.settings), style = MaterialTheme.typography.bodyLarge)
+                                        if (outcome.providerInserted > 0) {
+                                            Text(stringResource(R.string.drive_restore_added_to_store, outcome.providerInserted), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (outcome.roomOnly > 0) {
+                                            Text(stringResource(R.string.drive_restore_room_only_note, outcome.roomOnly), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (outcome.providerAssignedSim > 0) {
+                                            Text(stringResource(R.string.drive_restore_provider_sim_note, outcome.providerAssignedSim), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (outcome.smsDeferred > 0) {
+                                            val darkWarn = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                                            val warnBg = if (darkWarn) Color(0xFF3B3024) else Color(0xFFFFF0DB)
+                                            val warnFg = if (darkWarn) Color(0xFFFFE0B7) else Color(0xFF5A3900)
+                                            val reasons = deferredReasonsText(outcome)
+                                            Surface(shape = MaterialTheme.shapes.medium, color = warnBg, modifier = Modifier.fillMaxWidth()) {
+                                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                        Icon(Icons.Outlined.Warning, contentDescription = null, tint = warnFg)
+                                                        Text(stringResource(R.string.drive_restore_deferred_title, outcome.smsDeferred), color = warnFg, style = MaterialTheme.typography.titleSmall)
+                                                    }
+                                                    if (reasons.isNotBlank()) {
+                                                        Text(reasons, color = warnFg, style = MaterialTheme.typography.bodyMedium)
+                                                    }
+                                                    Text(stringResource(R.string.drive_restore_deferred_note), color = warnFg, style = MaterialTheme.typography.bodySmall)
+                                                }
+                                            }
+                                        }
                                         Text(stringResource(R.string.drive_ux_saved_inside), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (outcome.skipped > 0 || outcome.defaulted > 0) Text(stringResource(R.string.drive_ux_restore_issues, outcome.skipped, outcome.defaulted), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                                         Button(onClick = { restoreOutcome = null; page = "overview" }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.drive_mock_done)) }
@@ -510,8 +738,14 @@ class DriveBackupActivity : ComponentActivity() {
                                             Text(stringResource(R.string.drive_ux_find_backup), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                                             Icon(Icons.Filled.ChevronRight, contentDescription = null)
                                         }
-                                        if (restoreNeedsRecovery) Text(stringResource(R.string.drive_backup_partial), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                                        else if (restoreStatus.isNotBlank() && (lastRestoreOutcome == null || restoreStatus != getString(R.string.drive_restore_summary, lastRestoreOutcome!!.messages, lastRestoreOutcome!!.settings))) Text(restoreStatus, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                                        if (restoreNeedsRecovery) {
+                                            Text(
+                                                restoreStatus.ifBlank { stringResource(R.string.drive_backup_partial) },
+                                                color = MaterialTheme.colorScheme.error,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                        }
+                                        else if (restoreStatus.isNotBlank() && lastRestoreOutcome == null) Text(restoreStatus, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                                         val previous = lastRestoreOutcome
                                         if (previous != null && !restoreNeedsRecovery) {
                                             HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
@@ -523,6 +757,20 @@ class DriveBackupActivity : ComponentActivity() {
                                                     Text(completedLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     Text(pluralStringResource(R.plurals.drive_ux_restored_count, previous.messages, previous.messages), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     Text(pluralStringResource(R.plurals.drive_ux_settings_applied_count, previous.settings, previous.settings), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    if (previous.providerInserted > 0) {
+                                                        Text(stringResource(R.string.drive_restore_added_to_store, previous.providerInserted), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                    if (previous.roomOnly > 0) {
+                                                        Text(stringResource(R.string.drive_restore_room_only_note, previous.roomOnly), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                    if (previous.smsDeferred > 0) {
+                                                        val reasons = deferredReasonsText(previous)
+                                                        val detail = if (reasons.isNotBlank()) " — $reasons" else ""
+                                                        Text("${stringResource(R.string.drive_restore_deferred_title, previous.smsDeferred)}$detail", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                    if (previous.providerAssignedSim > 0) {
+                                                        Text(stringResource(R.string.drive_restore_provider_sim_note, previous.providerAssignedSim), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
                                                     if (previous.skipped > 0 || previous.defaulted > 0) Text(stringResource(R.string.drive_ux_restore_issues, previous.skipped, previous.defaulted), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                                                 }
                                             }
@@ -567,6 +815,54 @@ class DriveBackupActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("drive_pending_action", pendingAction)
+        outState.putString("drive_waiting_for", waitingFor)
+        outState.putString("drive_requested_email", requestedAccountEmail)
+        outState.putLong("drive_pending_schedule", pendingScheduleDays)
+        outState.putBoolean("drive_preserve_connection", preserveConnectionOnFailure)
+        outState.putBoolean("drive_account_feedback", accountFeedbackActive)
+        outState.putBoolean("drive_account_switch", accountFeedbackSwitch)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun restorePendingAuthorization(state: Bundle?) {
+        val saved = state ?: return
+        val action = saved.getString("drive_pending_action") ?: return
+        val phase = saved.getString("drive_waiting_for")
+        pendingScheduleDays = saved.getLong("drive_pending_schedule", 0L)
+        if (phase != "picker" && phase != "consent") {
+            // There is no external result to recover. Let the user retry explicitly.
+            val message = getString(R.string.drive_auth_interrupted)
+            when (action) {
+                "preview" -> restoreStatus = message
+                "schedule" -> scheduleStatus = message
+                "check", "switch" -> { accountFeedback = message; accountFeedbackError = true }
+                else -> status = message
+            }
+            return
+        }
+        pendingAction = action
+        waitingFor = phase
+        requestedAccountEmail = saved.getString("drive_requested_email")
+        preserveConnectionOnFailure = saved.getBoolean("drive_preserve_connection", false)
+        accountFeedbackActive = saved.getBoolean("drive_account_feedback", false)
+        accountFeedbackSwitch = saved.getBoolean("drive_account_switch", false)
+        restoreAuthPending = action == "preview"
+        scheduleAuthPending = action == "schedule"
+        busy = true
+        busyLabel = getString(R.string.drive_stage_connecting)
+        val next: () -> Unit = {
+            when (action) {
+                "upload" -> upload()
+                "preview" -> { restoreAuthPending = false; loadPreview() }
+                "schedule" -> { scheduleAuthPending = false; updateSchedule(pendingScheduleDays) }
+                else -> Unit
+            }
+        }
+        if (phase == "picker") afterAccountChoice = next else afterAuth = next
+    }
+
     override fun onResume() {
         super.onResume()
         val appAllowed = NotificationManagerCompat.from(this).areNotificationsEnabled()
@@ -586,6 +882,7 @@ class DriveBackupActivity : ComponentActivity() {
         accountFeedbackError = false
         accountFeedbackActive = true
         accountFeedbackSwitch = false
+        pendingAction = "check"
         authorize { }
     }
 
@@ -595,6 +892,7 @@ class DriveBackupActivity : ComponentActivity() {
         accountFeedbackError = false
         accountFeedbackActive = true
         accountFeedbackSwitch = true
+        pendingAction = "switch"
         chooseAccount { }
     }
 
@@ -604,8 +902,11 @@ class DriveBackupActivity : ComponentActivity() {
         busy = true
         busyLabel = getString(R.string.drive_stage_connecting)
         try {
+            waitingFor = "picker"
             accountPicker.launch(AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), null, null, null, null))
         } catch (e: Exception) {
+            waitingFor = null
+            pendingAction = null
             afterAccountChoice = null
             busy = false
             if (restoreAuthPending) {
@@ -635,14 +936,16 @@ class DriveBackupActivity : ComponentActivity() {
         requestedAccountEmail = email
         preserveConnectionOnFailure = selectedEmail != null && !savedEmail.isNullOrBlank() && selectedEmail != savedEmail
         DriveAuthorization.begin(this, email).addOnSuccessListener { result ->
+            if (isFinishing || isDestroyed) return@addOnSuccessListener
             try {
                 if (result.hasResolution()) {
+                    waitingFor = "consent"
                     authorization.launch(IntentSenderRequest.Builder(result.pendingIntent!!.intentSender).build())
                 } else {
                     acceptAuthorization(result)
                 }
             } catch (e: Exception) { fail(e, "consent") }
-        }.addOnFailureListener { fail(it, "authorization") }
+        }.addOnFailureListener { if (!isFinishing && !isDestroyed) fail(it, "authorization") }
     }
 
     private fun acceptAuthorization(result: AuthorizationResult) {
@@ -654,6 +957,7 @@ class DriveBackupActivity : ComponentActivity() {
                 check(account.email.equals(requestedAccountEmail, ignoreCase = true)) { "Google returned a different account" }
                 val prefs = getSharedPreferences(DriveBackupWorker.PREFS, MODE_PRIVATE)
                 val previous = prefs.getString("account_id", null)
+                val switchedWithSchedule = previous != null && previous != account.id && schedule != 0L
                 if (previous != null && previous != account.id) {
                     updateSchedule(0)
                     prefs.edit().remove(DriveBackupWorker.KEY_LAST_SUCCESS).remove(DriveBackupWorker.KEY_LAST_ERROR).remove(DriveBackupWorker.KEY_LAST_KIND).apply()
@@ -670,11 +974,13 @@ class DriveBackupActivity : ComponentActivity() {
                 if (accountFeedbackActive) {
                     accountFeedbackActive = false
                     accountFeedbackError = false
-                    accountFeedback = getString(if (accountFeedbackSwitch) R.string.drive_switch_success else R.string.drive_check_success, account.email)
+                    accountFeedback = getString(if (switchedWithSchedule) R.string.drive_switch_schedule_off else if (accountFeedbackSwitch) R.string.drive_switch_success else R.string.drive_check_success, account.email)
                     accountFeedbackSwitch = false
                 }
                 val next = afterAuth
                 afterAuth = null
+                pendingAction = null
+                waitingFor = null
                 next?.invoke()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -712,6 +1018,8 @@ class DriveBackupActivity : ComponentActivity() {
             accountFeedbackSwitch = false
         }
         afterAuth = null
+        pendingAction = null
+        waitingFor = null
         requestedAccountEmail = null
         if (!preserveConnectionOnFailure) {
             connected = false
@@ -734,6 +1042,8 @@ class DriveBackupActivity : ComponentActivity() {
         if (busy || backupRunning || automaticRunning || restoreRunning) return
         scheduleStatus = ""
         scheduleAuthPending = true
+        pendingAction = "schedule"
+        pendingScheduleDays = days
         authorize {
             scheduleAuthPending = false
             updateSchedule(days)
@@ -758,6 +1068,7 @@ class DriveBackupActivity : ComponentActivity() {
         if (busy || backupRunning || automaticRunning || restoreRunning || restoreNeedsRecovery) return
         restoreStatus = ""
         restoreAuthPending = true
+        pendingAction = "preview"
         authorize {
             restoreAuthPending = false
             loadPreview()
@@ -772,7 +1083,8 @@ class DriveBackupActivity : ComponentActivity() {
         busyLabel = getString(R.string.drive_stage_finding)
         lifecycleScope.launch {
             try { preview = withContext(Dispatchers.IO) { backup.previewLatest(verifiedToken()) } }
-            catch (_: Exception) { restoreStatus = getString(R.string.drive_backup_failed) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { restoreStatus = restoreError(e, recovery = false) }
             finally { busy = false; restoreBusy = false }
         }
     }
@@ -785,10 +1097,22 @@ class DriveBackupActivity : ComponentActivity() {
         busyLabel = getString(R.string.drive_stage_checking_recovery)
         lifecycleScope.launch {
             try { preview = withContext(Dispatchers.IO) { backup.previewRecovery() } }
-            catch (_: Exception) { restoreStatus = getString(R.string.drive_backup_failed) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { restoreStatus = restoreError(e, recovery = true) }
             finally { busy = false; restoreBusy = false }
         }
     }
+
+    private fun restoreError(error: Exception, recovery: Boolean): String = getString(when {
+        error is DriveBackupService.NoBackupException -> R.string.drive_no_backup_found
+        error is DriveBackupService.NoRecoveryException -> R.string.drive_recovery_missing
+        error is DriveBackupService.InvalidBackupException || error is IllegalArgumentException -> R.string.drive_backup_invalid
+        error is DriveAuthorization.NeedsConsentException -> R.string.drive_backup_signin_needed
+        error is java.net.UnknownHostException || error is java.net.SocketTimeoutException || error is java.net.ConnectException -> R.string.drive_network_error
+        error is DriveHttpTransport.DriveHttpException && (error.status == 401 || error.status == 403) -> R.string.drive_backup_signin_needed
+        recovery -> R.string.drive_recovery_unreadable
+        else -> R.string.drive_backup_failed
+    })
 
     private fun restore(item: DriveBackupService.Preview, preserveRecovery: Boolean) {
         if (busy || backupRunning || automaticRunning || restoreRunning) return
@@ -826,10 +1150,101 @@ class DriveBackupActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun deferredReasonsText(outcome: RestoreUiOutcome): String = buildList {
+        if (outcome.deferredDuplicate > 0) add(getString(R.string.drive_restore_reason_duplicate, outcome.deferredDuplicate))
+        if (outcome.deferredDeleted > 0) add(getString(R.string.drive_restore_reason_deleted, outcome.deferredDeleted))
+        if (outcome.deferredConflict > 0) add(getString(R.string.drive_restore_reason_conflict, outcome.deferredConflict))
+        if (outcome.unknownDirection > 0) add(getString(R.string.drive_restore_reason_unknown_dir, outcome.unknownDirection))
+    }.joinToString(" · ")
 }
 
 
 
+
+@Composable
+private fun DriveProgressCard(
+    title: String,
+    current: Int,
+    total: Int,
+    primaryDetail: String?,
+    secondaryDetail: String?,
+    footnote: String?,
+) {
+    val determinate = total > 0
+    val fraction = if (determinate) (current.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+    val percent = (fraction * 100f).toInt()
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                if (determinate) {
+                    Text(
+                        "$percent%",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            if (determinate) {
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    gapSize = 0.dp,
+                )
+            }
+            if (!primaryDetail.isNullOrBlank() || !secondaryDetail.isNullOrBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (!primaryDetail.isNullOrBlank()) {
+                        Text(
+                            primaryDetail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    if (!secondaryDetail.isNullOrBlank()) {
+                        Text(
+                            secondaryDetail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (!footnote.isNullOrBlank()) {
+                Text(
+                    footnote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun DriveOverviewRow(icon: ImageVector, title: String, subtitle: String, enabled: Boolean, onClick: () -> Unit) {

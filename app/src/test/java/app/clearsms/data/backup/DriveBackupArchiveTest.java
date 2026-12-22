@@ -13,6 +13,7 @@ public class DriveBackupArchiveTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         DriveBackupArchive.write(out, messages, settings);
         DriveBackupArchive.Contents read = DriveBackupArchive.read(new ByteArrayInputStream(out.toByteArray()));
+        DriveBackupArchive.verify(new ByteArrayInputStream(out.toByteArray()));
         assertArrayEquals(messages, read.messages);
         assertArrayEquals(settings, read.settings);
     }
@@ -32,6 +33,8 @@ public class DriveBackupArchiveTest {
         }
         out.finish();
         try { DriveBackupArchive.read(new ByteArrayInputStream(changed.toByteArray())); fail("tampered payload accepted"); }
+        catch (DriveBackupArchive.InvalidArchiveException expected) { assertTrue(expected.getMessage().contains("checksum")); }
+        try { DriveBackupArchive.verify(new ByteArrayInputStream(changed.toByteArray())); fail("stream verifier accepted tampered payload"); }
         catch (IOException expected) { assertTrue(expected.getMessage().contains("checksum")); }
     }
     @Test public void incompleteExportIsRejected() throws Exception {
@@ -41,6 +44,22 @@ public class DriveBackupArchiveTest {
         zip.write("{}".getBytes(StandardCharsets.UTF_8));
         zip.closeEntry(); zip.finish();
         try { DriveBackupArchive.read(new ByteArrayInputStream(out.toByteArray())); fail("incomplete archive accepted"); }
-        catch (IOException expected) { assertTrue(expected.getMessage().contains("Incomplete")); }
+        catch (DriveBackupArchive.InvalidArchiveException expected) { assertTrue(expected.getMessage().contains("Incomplete")); }
+    }
+    @Test public void streamedFilesRemainCompatibleWithExistingReader() throws Exception {
+        File messages = File.createTempFile("drive-messages", ".json");
+        File settings = File.createTempFile("drive-settings", ".json");
+        try {
+            byte[] m = "{\"messages\":[1,2]}".getBytes(StandardCharsets.UTF_8);
+            byte[] s = "{\"settings\":{}}".getBytes(StandardCharsets.UTF_8);
+            try (OutputStream out = new FileOutputStream(messages)) { out.write(m); }
+            try (OutputStream out = new FileOutputStream(settings)) { out.write(s); }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            DriveBackupArchive.write(out, messages, settings);
+            DriveBackupArchive.verify(new ByteArrayInputStream(out.toByteArray()));
+            DriveBackupArchive.Contents contents = DriveBackupArchive.read(new ByteArrayInputStream(out.toByteArray()));
+            assertArrayEquals(m, contents.messages);
+            assertArrayEquals(s, contents.settings);
+        } finally { messages.delete(); settings.delete(); }
     }
 }

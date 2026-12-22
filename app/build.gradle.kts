@@ -30,8 +30,8 @@ android {
         applicationId = "app.clearsms"
         minSdk = 23
         targetSdk = 35
-        versionCode = 78
-        versionName = "0.26.0"
+        versionCode = 82
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -394,4 +394,11 @@ dependencies {
     testImplementation(libs.androidx.work.testing)
     // Schema-shape tests reflect over serializable models with kotlin.reflect.
     testImplementation(kotlin("reflect"))
+
+    // Instrumented tests against the real Android SMS provider (synthetic data only).
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.truth)
+    androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

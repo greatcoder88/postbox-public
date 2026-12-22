@@ -210,7 +210,7 @@
     <string name="rules_import">Importar reglas</string>
     <string name="rules_export">Exportar reglas</string>
     <string name="rules_share">Compartir reglas con el desarrollador</string>
-    <string name="rules_share_subject">Contribución de reglas para Postbox</string>
+    <string name="rules_share_subject">Contribución de reglas para PostBox</string>
     <string name="rules_import_success">Reglas importadas</string>
     <string name="rules_import_failed">Ese archivo no es un documento de reglas válido</string>
     <string name="rule_wizard_title">Crear regla</string>
@@ -227,14 +227,14 @@
     <string name="rule_wizard_test_match">Coincide → %1$s %2$s</string>
     <string name="rule_wizard_test_no_match">Sin coincidencia</string>
     <string name="rule_wizard_test_invalid">Patrón no válido: %1$s</string>
-    <string name="onboarding_welcome_title">Bienvenido a Postbox</string>
+    <string name="onboarding_welcome_title">Bienvenido a PostBox</string>
     <string name="onboarding_welcome_body">Su bandeja de entrada, organizada. Los mensajes se categorizan, las transacciones se registran y los OTP se destacan, todo en este dispositivo. Sin servidores, sin anuncios, sin rastreo.</string>
     <string name="onboarding_get_started">Comenzar</string>
     <string name="onboarding_permissions_title">Permisos</string>
-    <string name="onboarding_permissions_body">Postbox necesita acceso a los SMS para organizar sus mensajes y acceso a los contactos para reconocer a las personas que conoce.</string>
+    <string name="onboarding_permissions_body">PostBox necesita acceso a los SMS para organizar sus mensajes y acceso a los contactos para reconocer a las personas que conoce.</string>
     <string name="onboarding_grant_permissions">Conceder permisos</string>
-    <string name="onboarding_default_sms_title">Haga de Postbox su app de SMS</string>
-    <string name="onboarding_default_sms_body">Para recibir y enviar mensajes, Postbox debe ser su app de SMS predeterminada. Puede volver a cambiarla en cualquier momento.</string>
+    <string name="onboarding_default_sms_title">Haga de PostBox su app de SMS</string>
+    <string name="onboarding_default_sms_body">Para recibir y enviar mensajes, PostBox debe ser su app de SMS predeterminada. Puede volver a cambiarla en cualquier momento.</string>
     <string name="onboarding_set_default">Establecer como predeterminada</string>
     <string name="onboarding_sync_title">Organizando su bandeja de entrada</string>
     <string name="onboarding_sync_body">Importando y categorizando sus mensajes existentes. Esto continúa en segundo plano.</string>
@@ -402,7 +402,7 @@
     <string name="settings_transaction_notifications">Notificaciones de transacciones</string>
     <string name="settings_transaction_notifications_summary">Mostrar el importe analizado en lugar del mensaje original</string>
     <string name="settings_system_notifications">Personalizar notificaciones</string>
-    <string name="settings_system_notifications_summary">Abre los ajustes de Android para Postbox; allí están el sonido, la vibración y la importancia de cada categoría</string>
+    <string name="settings_system_notifications_summary">Abre los ajustes de Android para PostBox; allí están el sonido, la vibración y la importancia de cada categoría</string>
     <string name="settings_system_notifications_no_handler">Este dispositivo no tiene pantalla de ajustes de notificaciones</string>
     <string name="settings_swipe_right">Acción al deslizar a la derecha</string>
     <string name="settings_swipe_left">Acción al deslizar a la izquierda</string>
@@ -641,7 +641,7 @@
         <item quantity="many">%1$s, %2$d recordatorios</item>
         <item quantity="other">%1$s, %2$d recordatorios</item>
     </plurals>
-    <string name="inbox_default_sms_banner">Postbox no es su app de SMS predeterminada: los mensajes nuevos no llegarán aquí</string>
+    <string name="inbox_default_sms_banner">PostBox no es su app de SMS predeterminada: los mensajes nuevos no llegarán aquí</string>
     <string name="inbox_default_sms_dismiss">Descartar</string>
     <string name="rule_wizard_title_edit">Editar regla</string>
     <string name="rule_detail_id">ID de regla</string>
@@ -676,7 +676,7 @@
     <string name="bin_delete_forever">Eliminar para siempre</string>
     <string name="bin_empty_bin">Vaciar papelera</string>
     <string name="bin_restored">Mensaje restaurado</string>
-    <string name="bin_restored_app_only">Restaurado solo en Postbox: no se pudo volver a escribir en el almacén de SMS del sistema</string>
+    <string name="bin_restored_app_only">Restaurado solo en PostBox: no se pudo volver a escribir en el almacén de SMS del sistema</string>
     <string name="bin_delete_forever_title">¿Eliminar para siempre?</string>
     <string name="bin_delete_forever_message">Este mensaje se borrará permanentemente. Esto no se puede deshacer.</string>
     <string name="bin_empty_confirm_title">¿Vaciar la papelera?</string>

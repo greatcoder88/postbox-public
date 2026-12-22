@@ -75,7 +75,7 @@ class SmsSender
                 // reuse the stored (already folded) body.
                 val sendBody = if (uiPrefs.stripAccents.first()) AccentFold.foldIfItSaves(body) else body
                 val timestamp = System.currentTimeMillis()
-                val providerUri = telephonyWriter.writeSent(destination, sendBody, timestamp)
+                val providerUri = telephonyWriter.writeSent(destination, sendBody, timestamp, subscriptionId)
                 val systemSmsId = providerUri?.lastPathSegment?.toLongOrNull()
                 val providerThreadId = providerUri?.let(telephonyWriter::threadIdOf)
                 val messageId = persistToRoom(destination, sendBody, timestamp, systemSmsId, subscriptionId, providerThreadId)
@@ -95,7 +95,7 @@ class SmsSender
                 val message = messageDao.getById(messageId) ?: return@withContext
                 if (!message.isOutgoing) return@withContext
                 message.systemSmsId?.let { telephonyWriter.deleteBySystemIds(listOf(it)) }
-                val providerUri = telephonyWriter.writeSent(message.sender, message.body, message.timestamp)
+                val providerUri = telephonyWriter.writeSent(message.sender, message.body, message.timestamp, message.subscriptionId)
                 messageDao.resetForResend(messageId, providerUri?.lastPathSegment?.toLongOrNull())
                 dispatch(messageId, message.sender, message.body, providerUri?.toString(), message.subscriptionId)
             }
@@ -119,7 +119,7 @@ class SmsSender
                     return@withContext false
                 }
                 val now = System.currentTimeMillis()
-                val providerUri = telephonyWriter.writeSent(message.sender, message.body, now)
+                val providerUri = telephonyWriter.writeSent(message.sender, message.body, now, message.subscriptionId)
                 val systemSmsId = providerUri?.lastPathSegment?.toLongOrNull()
                 val claimed = messageDao.markDispatchedFromSchedule(messageId, now, systemSmsId)
                 if (claimed == 0) {

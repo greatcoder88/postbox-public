@@ -159,20 +159,31 @@ class KeywordBlockingIngestionTest {
 
             val inserted = repository.persistImportedPage(rows)
 
-            // Both rows inserted; the matching one is born-deleted so the
-            // catch-up fresh filter (deletedAt != null) never notifies it.
+            // Existing Android messages matching a blocked keyword stay visible
+            // in PostBox and are never deleted from the provider during import.
             assertThat(inserted).hasSize(2)
-            val binned = inserted.first { it.systemSmsId == 7L }
-            assertThat(binned.deletedAt).isNotNull()
-            assertThat(inserted.first { it.systemSmsId == 8L }.deletedAt).isNull()
-            assertThat(repository.observeInbox(null, false).first()).hasSize(1)
-            assertThat(repository.observeBin().first()).hasSize(1)
-            assertThat(db.transactionDao().getAll()).isEmpty()
-            assertThat(deletedSystemIds).containsExactly(7L)
+            assertThat(inserted.all { it.deletedAt == null }).isTrue()
+            assertThat(repository.observeInbox(null, false).first()).hasSize(2)
+            assertThat(repository.observeBin().first()).isEmpty()
+            assertThat(deletedSystemIds).isEmpty()
+            // Even though the keyword-blocked row stays visible (deletedAt == null),
+            // catch-up notifications must still skip it.
+            val blockedRow = inserted.first { it.systemSmsId == 7L }
+            val normalRow = inserted.first { it.systemSmsId == 8L }
+            assertThat(
+                app.clearsms.sms.SystemSmsImporter.shouldSkipCatchUpNotification(
+                    blockedRow, watermark = 500L, blockedKeywords = keywords, senderMuted = false,
+                ),
+            ).isTrue()
+            assertThat(
+                app.clearsms.sms.SystemSmsImporter.shouldSkipCatchUpNotification(
+                    normalRow, watermark = 500L, blockedKeywords = keywords, senderMuted = false,
+                ),
+            ).isFalse()
         }
 
     @Test
-    fun `the import path drops matching rows when the bin is off`() =
+    fun `the import path keeps matching rows visible when the bin is off`() =
         runBlocking<Unit> {
             binEnabled = false
             val snapshot = repository.rulesSnapshot()
@@ -190,8 +201,9 @@ class KeywordBlockingIngestionTest {
 
             val inserted = repository.persistImportedPage(rows)
 
-            assertThat(inserted).isEmpty()
-            assertThat(db.messageDao().getAll()).isEmpty()
-            assertThat(deletedSystemIds).containsExactly(9L)
+            assertThat(inserted).hasSize(1)
+            assertThat(inserted.single().deletedAt).isNull()
+            assertThat(repository.observeInbox(null, false).first()).hasSize(1)
+            assertThat(deletedSystemIds).isEmpty()
         }
 }

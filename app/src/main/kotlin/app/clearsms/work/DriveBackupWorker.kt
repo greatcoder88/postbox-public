@@ -44,7 +44,82 @@ class DriveBackupWorker @AssistedInject constructor(
                 if (!manual) DriveBackupNotifications.showAttention(context)
                 return@withContext Result.failure()
             }
-            val result = backup.upload(token, onStage = { stage -> updateStage(stage) })
+            val numberFormat = java.text.NumberFormat.getIntegerInstance()
+            var lastNotifPercent = -1
+            var lastUploadPercent = -1
+            var lastUploadedBytes = -1L
+            val result = backup.upload(
+                token,
+                onStage = { stage -> updateStage(stage) },
+                onProgress = { current, total ->
+                    setProgress(
+                        workDataOf(
+                            KEY_STAGE to "preparing",
+                            KEY_PROGRESS_CURRENT to current,
+                            KEY_PROGRESS_TOTAL to total,
+                        ),
+                    )
+                    if (total > 0) {
+                        val pct = ((current.toLong() * 100L) / total.toLong()).toInt().coerceIn(0, 100)
+                        if (pct != lastNotifPercent && (pct == 0 || pct == 100 || pct - lastNotifPercent >= 2)) {
+                            lastNotifPercent = pct
+                            val detail = context.getString(
+                                app.clearsms.R.string.drive_progress_notif_detail,
+                                context.getString(
+                                    app.clearsms.R.string.drive_progress_messages_count,
+                                    numberFormat.format(current),
+                                    numberFormat.format(total),
+                                ),
+                                pct,
+                            )
+                            DriveBackupNotifications.updateProgress(context, id, "preparing", current, total, detail)
+                        }
+                    }
+                },
+                onUploadProgress = { uploaded, total ->
+                    if (total > 0L && uploaded >= lastUploadedBytes) {
+                        lastUploadedBytes = uploaded
+                        val pct = ((uploaded * 100L) / total).toInt().coerceIn(0, 100)
+                        if (pct != lastUploadPercent && (pct == 0 || pct == 100 || pct - lastUploadPercent >= 2)) {
+                            lastUploadPercent = pct
+                            val progressData = workDataOf(
+                                KEY_STAGE to "uploading",
+                                KEY_BYTES_CURRENT to uploaded,
+                                KEY_BYTES_TOTAL to total,
+                            )
+                            try {
+                                setProgressAsync(progressData).get()
+                            } catch (_: java.util.concurrent.ExecutionException) {
+                            } catch (e: InterruptedException) {
+                                Thread.currentThread().interrupt()
+                            }
+                            val uploadComplete = uploaded >= total
+                            val countText = context.getString(
+                                if (uploadComplete) {
+                                    app.clearsms.R.string.drive_progress_bytes_uploaded
+                                } else {
+                                    app.clearsms.R.string.drive_progress_bytes_count
+                                },
+                                android.text.format.Formatter.formatShortFileSize(context, uploaded),
+                                android.text.format.Formatter.formatShortFileSize(context, total),
+                            )
+                            val detail = context.getString(
+                                app.clearsms.R.string.drive_progress_notif_detail,
+                                countText,
+                                pct,
+                            )
+                            DriveBackupNotifications.updateProgress(
+                                context,
+                                id,
+                                if (uploadComplete) "upload_waiting" else "uploading",
+                                pct,
+                                100,
+                                detail,
+                            )
+                        }
+                    }
+                },
+            )
             prefs.edit().putLong(KEY_LAST_SUCCESS, System.currentTimeMillis())
                 .putString(KEY_LAST_KIND, if (manual) "manual" else "automatic")
                 .putString(KEY_LAST_ERROR, if (result.cleanupFailures == 0) "" else "cleanup").apply()
@@ -99,6 +174,10 @@ class DriveBackupWorker @AssistedInject constructor(
         const val WORK_NAME = "drive_backup_periodic"
         const val MANUAL_WORK_NAME = "drive_backup_manual"
         const val KEY_STAGE = "stage"
+        const val KEY_PROGRESS_CURRENT = "progress_current"
+        const val KEY_PROGRESS_TOTAL = "progress_total"
+        const val KEY_BYTES_CURRENT = "bytes_current"
+        const val KEY_BYTES_TOTAL = "bytes_total"
         private const val KEY_MANUAL = "manual"
 
         fun backupNow(context: Context) {

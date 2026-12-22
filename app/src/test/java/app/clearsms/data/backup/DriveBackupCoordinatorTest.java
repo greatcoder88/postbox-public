@@ -3,6 +3,8 @@ package app.clearsms.data.backup;
 import org.junit.Test;
 import static org.junit.Assert.*;
 import java.io.IOException;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
@@ -15,6 +17,15 @@ public class DriveBackupCoordinatorTest {
         public DriveBackupCoordinator.RemoteFile upload(byte[] data) throws IOException {
             if (uploadFails) throw new IOException("upload interrupted");
             return candidate = new DriveBackupCoordinator.RemoteFile("candidate", corrupt ? "bad" : DriveBackupCoordinator.sha256(data), data.length, 200);
+        }
+        public DriveBackupCoordinator.RemoteFile upload(File data) throws IOException {
+            return upload(data, null);
+        }
+        public DriveBackupCoordinator.RemoteFile upload(File data, DriveHttpTransport.ProgressListener progress) throws IOException {
+            if (progress != null) progress.onProgress(0L, data.length());
+            if (uploadFails) throw new IOException("upload interrupted");
+            if (progress != null) progress.onProgress(data.length(), data.length());
+            return candidate = new DriveBackupCoordinator.RemoteFile("candidate", corrupt ? "bad" : DriveBackupCoordinator.sha256(data), data.length(), 200);
         }
         public List<DriveBackupCoordinator.RemoteFile> list() throws IOException {
             if (listFails) throw new IOException("offline");
@@ -66,4 +77,98 @@ public class DriveBackupCoordinatorTest {
         catch (IOException expected) { assertTrue(store.deleted.isEmpty()); }
     }
 
+    @Test public void fileUploadConfirmsIntegrityBeforeDeletingOldBackup() throws Exception {
+        File archive = File.createTempFile("drive-upload", ".zip");
+        try {
+            try (FileOutputStream out = new FileOutputStream(archive)) { out.write(BACKUP); }
+            FakeStore ok = new FakeStore();
+            new DriveBackupCoordinator(ok).publish(archive);
+            assertEquals(Collections.singletonList("old"), ok.deleted);
+            FakeStore bad = new FakeStore(); bad.corrupt = true;
+            try { new DriveBackupCoordinator(bad).publish(archive); fail("bad checksum accepted"); }
+            catch (IOException expected) { assertTrue(bad.deleted.isEmpty()); }
+        } finally { archive.delete(); }
+    }
+
+    @Test public void verifyingRunsAfterUploadReachesFullProgressAndBeforePruning() throws Exception {
+        File archive = File.createTempFile("drive-order", ".zip");
+        try {
+            try (FileOutputStream out = new FileOutputStream(archive)) { out.write(BACKUP); }
+            List<String> events = new ArrayList<>();
+            DriveBackupCoordinator.Store store = new DriveBackupCoordinator.Store() {
+                DriveBackupCoordinator.RemoteFile candidate;
+                public DriveBackupCoordinator.RemoteFile upload(byte[] data) throws IOException { throw new IOException("unused"); }
+                public DriveBackupCoordinator.RemoteFile upload(File data, DriveHttpTransport.ProgressListener progress) throws IOException {
+                    progress.onProgress(0L, data.length());
+                    progress.onProgress(data.length(), data.length());
+                    events.add("uploaded");
+                    return candidate = new DriveBackupCoordinator.RemoteFile("candidate", DriveBackupCoordinator.sha256(data), data.length(), 200);
+                }
+                public List<DriveBackupCoordinator.RemoteFile> list() {
+                    events.add("list");
+                    return Arrays.asList(new DriveBackupCoordinator.RemoteFile("old", "ignored", 1, 100), candidate);
+                }
+                public void delete(String id) { events.add("delete:" + id); }
+            };
+            new DriveBackupCoordinator(store).publish(
+                archive,
+                (uploaded, total) -> events.add("progress:" + uploaded + "/" + total),
+                () -> events.add("verifying")
+            );
+            assertEquals(Arrays.asList(
+                "progress:0/" + BACKUP.length,
+                "progress:" + BACKUP.length + "/" + BACKUP.length,
+                "uploaded",
+                "verifying",
+                "list",
+                "delete:old"
+            ), events);
+        } finally { archive.delete(); }
+    }
+
+    @Test public void failedUploadNeverEntersVerifyingOrDeletesOldBackup() throws Exception {
+        File archive = File.createTempFile("drive-fail-order", ".zip");
+        try {
+            try (FileOutputStream out = new FileOutputStream(archive)) { out.write(BACKUP); }
+            FakeStore store = new FakeStore();
+            store.uploadFails = true;
+            List<String> events = new ArrayList<>();
+            try {
+                new DriveBackupCoordinator(store).publish(
+                    archive,
+                    (uploaded, total) -> events.add("progress:" + uploaded + "/" + total),
+                    () -> events.add("verifying")
+                );
+                fail("upload failure ignored");
+            } catch (IOException expected) {
+                assertEquals(Collections.singletonList("progress:0/" + BACKUP.length), events);
+                assertTrue(store.deleted.isEmpty());
+            }
+        } finally { archive.delete(); }
+    }
+
+    @Test public void failedVerificationAfterFullUploadNeverDeletesOldBackup() throws Exception {
+        File archive = File.createTempFile("drive-verify-fail", ".zip");
+        try {
+            try (FileOutputStream out = new FileOutputStream(archive)) { out.write(BACKUP); }
+            FakeStore store = new FakeStore();
+            store.corrupt = true;
+            List<String> events = new ArrayList<>();
+            try {
+                new DriveBackupCoordinator(store).publish(
+                    archive,
+                    (uploaded, total) -> events.add("progress:" + uploaded + "/" + total),
+                    () -> events.add("verifying")
+                );
+                fail("verification failure ignored");
+            } catch (IOException expected) {
+                assertEquals(Arrays.asList(
+                    "progress:0/" + BACKUP.length,
+                    "progress:" + BACKUP.length + "/" + BACKUP.length,
+                    "verifying"
+                ), events);
+                assertTrue(store.deleted.isEmpty());
+            }
+        } finally { archive.delete(); }
+    }
 }

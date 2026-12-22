@@ -61,7 +61,47 @@ internal object DriveBackupNotifications {
         try { manager.notify(ALERT_ID, notification) } catch (_: SecurityException) { }
     }
 
-    fun create(context: Context, id: java.util.UUID, stage: String): ForegroundInfo {
+    fun create(
+        context: Context,
+        id: java.util.UUID,
+        stage: String,
+        current: Int = 0,
+        total: Int = 0,
+        detail: String? = null,
+    ): ForegroundInfo {
+        val notificationId = notificationIdFor(id)
+        val notification = buildProgressNotification(context, stage, current, total, detail)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(notificationId, notification)
+        }
+    }
+
+    /** Updates the ongoing backup/restore notification with determinate progress. */
+    fun updateProgress(
+        context: Context,
+        id: java.util.UUID,
+        stage: String,
+        current: Int,
+        total: Int,
+        detail: String? = null,
+    ) {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = buildProgressNotification(context, stage, current, total, detail)
+        try { manager.notify(notificationIdFor(id), notification) } catch (_: SecurityException) { }
+    }
+
+    private fun notificationIdFor(id: java.util.UUID): Int = 0x23000000 or (id.hashCode() and 0x00ffffff)
+
+    private fun buildProgressNotification(
+        context: Context,
+        stage: String,
+        current: Int,
+        total: Int,
+        detail: String?,
+    ): android.app.Notification {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -71,27 +111,36 @@ internal object DriveBackupNotifications {
         val label = when (stage) {
             "connecting" -> R.string.drive_stage_connecting
             "preparing" -> R.string.drive_stage_preparing
+            "upload_waiting" -> R.string.drive_stage_upload_waiting
+            "verifying" -> R.string.drive_stage_verifying
             "restoring" -> R.string.drive_stage_restoring_background
             else -> R.string.drive_stage_uploading
         }
+        val compactStageLabel = when (stage) {
+            "preparing" -> R.string.drive_progress_backup_preparing
+            "uploading" -> R.string.drive_progress_backup_uploading
+            "upload_waiting" -> R.string.drive_stage_upload_waiting
+            "verifying" -> R.string.drive_stage_verifying
+            "restoring" -> R.string.drive_stage_restoring_background
+            else -> label
+        }
+        val contentText = if (!detail.isNullOrBlank()) {
+            context.getString(R.string.drive_progress_notif_stage_detail, context.getString(compactStageLabel), detail)
+        } else {
+            context.getString(label)
+        }
+        val determinate = total > 0
         val intent = Intent(context, DriveBackupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(if (stage == "restoring") R.string.drive_restore_notification_title else R.string.drive_notification_title))
-            .setContentText(context.getString(label))
+            .setContentText(contentText)
             .setContentIntent(pending)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
-            .setProgress(0, 0, true)
+            .setProgress(if (determinate) total else 0, if (determinate) current.coerceIn(0, total) else 0, !determinate)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .build()
-        val notificationId = 0x23000000 or (id.hashCode() and 0x00ffffff)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            ForegroundInfo(notificationId, notification)
-        }
     }
-
 }

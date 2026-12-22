@@ -44,6 +44,7 @@ class TelephonyWriter
             body: String,
             timestampMs: Long,
             dateSentMs: Long? = null,
+            subscriptionId: Int? = null,
         ): Uri? =
             insert(
                 Telephony.Sms.Inbox.CONTENT_URI,
@@ -52,6 +53,7 @@ class TelephonyWriter
                     put(Telephony.Sms.BODY, body)
                     put(Telephony.Sms.DATE, timestampMs)
                     if (dateSentMs != null) put(Telephony.Sms.DATE_SENT, dateSentMs)
+                    if (subscriptionId != null && subscriptionId >= 0) put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
                     put(Telephony.Sms.READ, 0)
                     put(Telephony.Sms.SEEN, 0)
                 },
@@ -62,6 +64,7 @@ class TelephonyWriter
             destination: String,
             body: String,
             timestampMs: Long,
+            subscriptionId: Int? = null,
         ): Uri? =
             insert(
                 Telephony.Sms.Sent.CONTENT_URI,
@@ -69,6 +72,7 @@ class TelephonyWriter
                     put(Telephony.Sms.ADDRESS, destination)
                     put(Telephony.Sms.BODY, body)
                     put(Telephony.Sms.DATE, timestampMs)
+                    if (subscriptionId != null && subscriptionId >= 0) put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
                     put(Telephony.Sms.READ, 1)
                     put(Telephony.Sms.SEEN, 1)
                 },

@@ -114,7 +114,7 @@ class SmsReceiver : BroadcastReceiver() {
         // remove the provider copy, resurrecting the message in other apps.
         // A failed provider write (null) degrades to a Room-only row - the
         // message MUST stay visible in the app either way.
-        val providerUri = telephonyWriter.writeInbox(merged.sender, merged.body, merged.timestampMs, merged.sentAtMs)
+        val providerUri = telephonyWriter.writeInbox(merged.sender, merged.body, merged.timestampMs, merged.sentAtMs, subscriptionId)
         val systemSmsId = providerUri?.lastPathSegment?.toLongOrNull()
         // The platform's conversation id for the row - the primary thread
         // anchor (issue #42); null degrades to the sender key.

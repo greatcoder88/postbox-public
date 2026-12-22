@@ -4,6 +4,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -11,7 +13,12 @@ import java.util.UUID;
 
 /** Low-level Drive v3 transport. The caller obtains fresh scoped tokens and coordinates backups. */
 public final class DriveHttpTransport {
+    public interface ProgressListener {
+        void onProgress(long transferred, long total);
+    }
+
     private static final int RESPONSE_LIMIT = 1024 * 1024;
+    private static final long PROGRESS_STEP_BYTES = 64L * 1024L;
     private final String apiBase;
     private final String uploadBase;
 
@@ -49,20 +56,67 @@ public final class DriveHttpTransport {
         } finally { conn.disconnect(); }
     }
 
+    /** Upload a file without buffering its contents on the heap. */
+    public String uploadCandidate(String token, File archive) throws IOException {
+        return uploadCandidate(token, archive, null);
+    }
+
+    /** Upload a file without buffering its contents on the heap, reporting transferred bytes. */
+    public String uploadCandidate(String token, File archive, ProgressListener progress) throws IOException {
+        if (archive == null || !archive.isFile() || archive.length() == 0) throw new IOException("Empty backup");
+        String boundary = "clearsms_" + UUID.randomUUID().toString().replace("-", "");
+        String meta = "{\"name\":\"clearsms-backup.zip\",\"parents\":[\"appDataFolder\"]}";
+        byte[] prefix = ("--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta
+                + "\r\n--" + boundary + "\r\nContent-Type: application/zip\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+        byte[] suffix = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+        long length = archive.length();
+        HttpURLConnection conn = open(uploadBase + "/files?uploadType=multipart&fields=id%2Cname%2Csize%2Csha256Checksum%2CcreatedTime", token);
+        try {
+            conn.setRequestMethod("POST"); conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "multipart/related; boundary=" + boundary);
+            conn.setFixedLengthStreamingMode((long) prefix.length + length + suffix.length);
+            if (progress != null) progress.onProgress(0L, length);
+            try (InputStream in = new FileInputStream(archive); OutputStream out = conn.getOutputStream()) {
+                out.write(prefix);
+                byte[] buffer = new byte[8192]; int n; long count = 0; long lastReported = 0;
+                while ((n = in.read(buffer)) != -1) {
+                    count += n;
+                    if (count > length) throw new IOException("Backup changed during upload");
+                    out.write(buffer, 0, n);
+                    if (progress != null && (count - lastReported >= PROGRESS_STEP_BYTES || count == length)) {
+                        lastReported = count;
+                        progress.onProgress(count, length);
+                    }
+                }
+                if (count != length) throw new IOException("Backup changed during upload");
+                out.write(suffix);
+            }
+            return response(conn, RESPONSE_LIMIT);
+        } finally { conn.disconnect(); }
+    }
+
     /** Downloads a bounded binary backup; archive integrity must be checked before restoration. */
     public byte[] download(String token, String fileId, int maxBytes) throws IOException {
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            download(token, fileId, maxBytes, out);
+            return out.toByteArray();
+        }
+    }
+
+    /** Downloads into a caller-owned stream while enforcing the same size limit. */
+    public void download(String token, String fileId, int maxBytes, OutputStream out) throws IOException {
         if (fileId == null || !fileId.matches("[A-Za-z0-9_-]+") || maxBytes <= 0) throw new IOException("Invalid download");
         HttpURLConnection conn = open(apiBase + "/files/" + fileId + "?alt=media", token);
         try {
             conn.setRequestMethod("GET"); int status = conn.getResponseCode();
             if (status < 200 || status >= 300) throw new DriveHttpException(status);
-            try (InputStream in = conn.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[8192]; int n;
+            try (InputStream in = conn.getInputStream()) {
+                byte[] buffer = new byte[8192]; int n; long count = 0;
                 while ((n = in.read(buffer)) != -1) {
-                    if (out.size() > maxBytes - n) throw new IOException("Backup too large");
+                    count += n;
+                    if (count > maxBytes) throw new IOException("Backup too large");
                     out.write(buffer, 0, n);
                 }
-                return out.toByteArray();
             }
         } finally { conn.disconnect(); }
     }
