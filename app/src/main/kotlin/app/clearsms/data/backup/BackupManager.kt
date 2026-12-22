@@ -155,7 +155,15 @@ class BackupManager(
                         val matched = direct ?: run {
                             val unlinked = database.messageDao()
                                 .restoreCandidates(providerRow.address, providerRow.body, providerRow.date)
-                                .filter { it.systemSmsId == null && it.id !in usedRoomIds }
+                                .filter {
+                                    it.systemSmsId == null &&
+                                        it.deletedAt == null &&
+                                        it.systemMmsId == null &&
+                                        it.mmsStatus == null &&
+                                        it.mmsRecipients == null &&
+                                        it.attachmentKinds == null &&
+                                        it.id !in usedRoomIds
+                                }
                             if (unlinked.size != 1) {
                                 null
                             } else {
