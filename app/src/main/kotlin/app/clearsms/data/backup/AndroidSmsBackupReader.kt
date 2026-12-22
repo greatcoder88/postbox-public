@@ -24,6 +24,31 @@ internal class AndroidSmsBackupReader(private val context: Context) {
         val threadId: Long?,
     )
 
+    /** Counts eligible sent/received SMS rows for backup progress reporting. */
+    internal fun countEligible(): Int {
+        val selection = "${Telephony.Sms.TYPE} IN (?, ?)"
+        val args = arrayOf(
+            Telephony.Sms.MESSAGE_TYPE_INBOX.toString(),
+            Telephony.Sms.MESSAGE_TYPE_SENT.toString(),
+        )
+        val cursor = try {
+            context.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms._ID),
+                selection,
+                args,
+                null,
+            )
+        } catch (_: Exception) {
+            return 0
+        } ?: return 0
+        return try {
+            cursor.use { it.count }
+        } catch (_: Exception) {
+            0
+        }
+    }
+
     internal suspend fun forEachPage(
         pageSize: Int = DEFAULT_PAGE_SIZE,
         block: suspend (List<ProviderSms>) -> Unit,

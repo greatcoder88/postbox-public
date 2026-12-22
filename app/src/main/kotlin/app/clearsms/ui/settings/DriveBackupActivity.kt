@@ -76,9 +76,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import java.text.NumberFormat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
@@ -175,6 +178,13 @@ class DriveBackupActivity : ComponentActivity() {
     private var restoreStage by mutableStateOf("")
     private var restoreProgressCurrent by mutableStateOf(0)
     private var restoreProgressTotal by mutableStateOf(0)
+    private var restoreProgressAdded by mutableStateOf(0)
+    private var restoreProgressSkipped by mutableStateOf(0)
+    private var backupProgressCurrent by mutableStateOf(0)
+    private var backupProgressTotal by mutableStateOf(0)
+    private var backupUploading by mutableStateOf(false)
+    private var automaticProgressCurrent by mutableStateOf(0)
+    private var automaticProgressTotal by mutableStateOf(0)
     private var restoreNeedsRecovery by mutableStateOf(false)
     private var restoreAuthPending by mutableStateOf(false)
     private var scheduleStatus by mutableStateOf("")
@@ -254,12 +264,16 @@ class DriveBackupActivity : ComponentActivity() {
             .observe(this) { infos ->
                 val work = infos.lastOrNull() ?: return@observe
                 backupRunning = work.state == WorkInfo.State.RUNNING || work.state == WorkInfo.State.ENQUEUED || work.state == WorkInfo.State.BLOCKED
+                val rawStage = work.progress.getString(DriveBackupWorker.KEY_STAGE)
+                backupUploading = work.state == WorkInfo.State.RUNNING && rawStage == "uploading"
+                backupProgressCurrent = if (work.state == WorkInfo.State.RUNNING && rawStage == "preparing") work.progress.getInt(DriveBackupWorker.KEY_PROGRESS_CURRENT, 0) else 0
+                backupProgressTotal = if (work.state == WorkInfo.State.RUNNING && rawStage == "preparing") work.progress.getInt(DriveBackupWorker.KEY_PROGRESS_TOTAL, 0) else 0
                 backupStage = when {
                     work.state == WorkInfo.State.ENQUEUED || work.state == WorkInfo.State.BLOCKED -> getString(R.string.drive_stage_waiting)
-                    work.state == WorkInfo.State.RUNNING -> when (work.progress.getString(DriveBackupWorker.KEY_STAGE)) {
+                    work.state == WorkInfo.State.RUNNING -> when (rawStage) {
                         "connecting" -> getString(R.string.drive_stage_connecting)
-                        "preparing" -> getString(R.string.drive_stage_preparing)
-                        "uploading" -> getString(R.string.drive_stage_uploading)
+                        "preparing" -> getString(R.string.drive_progress_backup_preparing)
+                        "uploading" -> getString(R.string.drive_progress_backup_uploading)
                         else -> getString(R.string.drive_stage_starting)
                     }
                     else -> ""
@@ -281,13 +295,18 @@ class DriveBackupActivity : ComponentActivity() {
                 val work = infos.lastOrNull()
                 automaticRunning = work?.state == WorkInfo.State.RUNNING
                 if (automaticRunning) {
-                    automaticStage = when (work?.progress?.getString(DriveBackupWorker.KEY_STAGE)) {
+                    val rawAutoStage = work?.progress?.getString(DriveBackupWorker.KEY_STAGE)
+                    automaticProgressCurrent = if (rawAutoStage == "preparing") work?.progress?.getInt(DriveBackupWorker.KEY_PROGRESS_CURRENT, 0) ?: 0 else 0
+                    automaticProgressTotal = if (rawAutoStage == "preparing") work?.progress?.getInt(DriveBackupWorker.KEY_PROGRESS_TOTAL, 0) ?: 0 else 0
+                    automaticStage = when (rawAutoStage) {
                         "connecting" -> getString(R.string.drive_stage_connecting)
-                        "preparing" -> getString(R.string.drive_stage_preparing)
-                        "uploading" -> getString(R.string.drive_stage_uploading)
+                        "preparing" -> getString(R.string.drive_progress_backup_preparing)
+                        "uploading" -> getString(R.string.drive_progress_backup_uploading)
                         else -> getString(R.string.drive_stage_starting)
                     }
                 } else if (!backupRunning) {
+                    automaticProgressCurrent = 0
+                    automaticProgressTotal = 0
                     lastBackup = prefs.getLong(DriveBackupWorker.KEY_LAST_SUCCESS, 0L)
                     connected = prefs.getBoolean("connected", false)
                     status = if (restoreNeedsRecovery) getString(R.string.drive_restore_blocked_backup) else when (prefs.getString(DriveBackupWorker.KEY_LAST_ERROR, "")) {
@@ -363,10 +382,10 @@ class DriveBackupActivity : ComponentActivity() {
                     val deferred = work.progress.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, 0)
                     restoreProgressCurrent = current
                     restoreProgressTotal = total
+                    restoreProgressAdded = added
+                    restoreProgressSkipped = deferred
                     restoreStage =
                         when {
-                            work.state == WorkInfo.State.RUNNING && total > 0 ->
-                                getString(R.string.drive_restore_progress, current, total, added, deferred)
                             work.state == WorkInfo.State.RUNNING ->
                                 getString(R.string.drive_stage_restoring_background)
                             else ->
@@ -376,6 +395,8 @@ class DriveBackupActivity : ComponentActivity() {
                 } else if (work.state == WorkInfo.State.SUCCEEDED || work.state == WorkInfo.State.FAILED || work.state == WorkInfo.State.CANCELLED) {
                     restoreProgressCurrent = 0
                     restoreProgressTotal = 0
+                    restoreProgressAdded = 0
+                    restoreProgressSkipped = 0
                     hasRecovery = backup.hasRecovery()
                     restoreNeedsRecovery = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE).getBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
                     val output = work.outputData
@@ -507,11 +528,23 @@ class DriveBackupActivity : ComponentActivity() {
                                             }
                                         }
                                         if (!connected) Text(stringResource(R.string.drive_connect_first), style = MaterialTheme.typography.bodySmall)
-                                        val backupMessage = if (backupRunning) backupStage else if (automaticRunning) automaticStage else if (busy && !restoreBusy && !restoreAuthPending && !scheduleAuthPending && !accountFeedbackActive) busyLabel else if (!connected && status == getString(R.string.drive_backup_ready)) "" else status
-                                        if (backupMessage.isNotBlank() && backupMessage != getString(R.string.drive_backup_ready) && backupMessage != getString(R.string.drive_backup_saved)) Text(backupMessage, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-                                        if (backupRunning || automaticRunning || (busy && !restoreBusy && !restoreAuthPending && !scheduleAuthPending && !accountFeedbackActive)) {
-                                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                            if (backupRunning || automaticRunning) Text(stringResource(R.string.drive_stage_background), style = MaterialTheme.typography.bodySmall)
+                                        val isBackupActive = backupRunning || automaticRunning || (busy && !restoreBusy && !restoreAuthPending && !scheduleAuthPending && !accountFeedbackActive)
+                                        val backupMessage = if (backupRunning) backupStage else if (automaticRunning) automaticStage else if (isBackupActive) busyLabel else if (!connected && status == getString(R.string.drive_backup_ready)) "" else status
+                                        if (isBackupActive) {
+                                            val cur = if (backupRunning) backupProgressCurrent else if (automaticRunning) automaticProgressCurrent else 0
+                                            val tot = if (backupRunning) backupProgressTotal else if (automaticRunning) automaticProgressTotal else 0
+                                            val numberFormat = NumberFormat.getIntegerInstance()
+                                            val countLine = if (tot > 0) stringResource(R.string.drive_progress_messages_count, numberFormat.format(cur), numberFormat.format(tot)) else null
+                                            DriveProgressCard(
+                                                title = backupMessage.ifBlank { stringResource(R.string.drive_stage_starting) },
+                                                current = cur,
+                                                total = tot,
+                                                primaryDetail = countLine,
+                                                secondaryDetail = null,
+                                                footnote = if (backupRunning || automaticRunning) stringResource(R.string.drive_progress_leave_note) else null,
+                                            )
+                                        } else if (backupMessage.isNotBlank() && backupMessage != getString(R.string.drive_backup_ready) && backupMessage != getString(R.string.drive_backup_saved)) {
+                                            Text(backupMessage, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                                         }
                                         Button(onClick = {
                                             val shouldUpload = connected
@@ -578,18 +611,19 @@ class DriveBackupActivity : ComponentActivity() {
                                 val outcome = restoreOutcome
                                 when {
                                     restoreRunning || restoreBusy || (restoreAuthPending && busy) -> {
-                                        Spacer(Modifier.height(40.dp))
-                                        Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp).align(Alignment.CenterHorizontally))
-                                        Text(if (restoreRunning && !restoreBusy) restoreStage else busyLabel, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.CenterHorizontally))
-                                        if (restoreRunning && !restoreBusy && restoreProgressTotal > 0) {
-                                            LinearProgressIndicator(
-                                                progress = { (restoreProgressCurrent.toFloat() / restoreProgressTotal.toFloat()).coerceIn(0f, 1f) },
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                        } else {
-                                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                        }
-                                        if (restoreRunning && !restoreBusy) Text(stringResource(R.string.drive_restore_can_leave), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Spacer(Modifier.height(32.dp))
+                                        Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp).align(Alignment.CenterHorizontally))
+                                        Spacer(Modifier.height(4.dp))
+                                        val numberFormat = NumberFormat.getIntegerInstance()
+                                        val isDeterminate = restoreRunning && !restoreBusy && restoreProgressTotal > 0
+                                        DriveProgressCard(
+                                            title = if (restoreRunning && !restoreBusy) restoreStage else busyLabel,
+                                            current = if (isDeterminate) restoreProgressCurrent else 0,
+                                            total = if (isDeterminate) restoreProgressTotal else 0,
+                                            primaryDetail = if (isDeterminate) stringResource(R.string.drive_progress_messages_count, numberFormat.format(restoreProgressCurrent), numberFormat.format(restoreProgressTotal)) else null,
+                                            secondaryDetail = if (isDeterminate) stringResource(R.string.drive_progress_restore_detail, numberFormat.format(restoreProgressAdded), numberFormat.format(restoreProgressSkipped)) else null,
+                                            footnote = if (restoreRunning && !restoreBusy) stringResource(R.string.drive_restore_can_leave) else null,
+                                        )
                                     }
                                     item != null -> {
                                         Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1098,6 +1132,87 @@ class DriveBackupActivity : ComponentActivity() {
 
 
 
+
+@Composable
+private fun DriveProgressCard(
+    title: String,
+    current: Int,
+    total: Int,
+    primaryDetail: String?,
+    secondaryDetail: String?,
+    footnote: String?,
+) {
+    val determinate = total > 0
+    val fraction = if (determinate) (current.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+    val percent = (fraction * 100f).toInt()
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                if (determinate) {
+                    Text(
+                        "$percent%",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            if (determinate) {
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            }
+            if (!primaryDetail.isNullOrBlank() || !secondaryDetail.isNullOrBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (!primaryDetail.isNullOrBlank()) {
+                        Text(
+                            primaryDetail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    if (!secondaryDetail.isNullOrBlank()) {
+                        Text(
+                            secondaryDetail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (!footnote.isNullOrBlank()) {
+                Text(
+                    footnote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun DriveOverviewRow(icon: ImageVector, title: String, subtitle: String, enabled: Boolean, onClick: () -> Unit) {

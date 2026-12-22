@@ -226,7 +226,12 @@ class DriveBackupService @Inject constructor(
         const val KEY_RESTORE_UNFINISHED = "restore_unfinished"
     }
 
-    suspend fun upload(token: String, now: Long = System.currentTimeMillis(), onStage: suspend (String) -> Unit = {}): DriveBackupCoordinator.Outcome = uploadLock.withLock {
+    suspend fun upload(
+        token: String,
+        now: Long = System.currentTimeMillis(),
+        onStage: suspend (String) -> Unit = {},
+        onProgress: suspend (processed: Int, total: Int) -> Unit = { _, _ -> },
+    ): DriveBackupCoordinator.Outcome = uploadLock.withLock {
         if (context.getSharedPreferences(RESTORE_SAFETY_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_RESTORE_UNFINISHED, false)) throw RecoveryRequiredException()
         onStage("preparing")
         // Uploads are serialized by uploadLock. Remove remnants from a prior
@@ -245,7 +250,12 @@ class DriveBackupService @Inject constructor(
             val archive = File(temporary, "backup.zip")
             val cutoff = OtpAutoDeleteWorker.cutoffFor(settings.otpAutoDeletePolicy.first(), now)
             messages.outputStream().buffered().use {
-                backupManager.exportTo(it, otpCutoffMs = cutoff, preferAndroidSmsSource = true)
+                backupManager.exportTo(
+                    it,
+                    otpCutoffMs = cutoff,
+                    preferAndroidSmsSource = true,
+                    onProgress = onProgress,
+                )
             }
             configuration.outputStream().buffered().use { settingsBackupManager.exportTo(it) }
             archive.outputStream().buffered().use { DriveBackupArchive.write(it, messages, configuration) }

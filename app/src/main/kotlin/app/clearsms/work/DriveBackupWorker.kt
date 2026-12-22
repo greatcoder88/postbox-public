@@ -44,7 +44,19 @@ class DriveBackupWorker @AssistedInject constructor(
                 if (!manual) DriveBackupNotifications.showAttention(context)
                 return@withContext Result.failure()
             }
-            val result = backup.upload(token, onStage = { stage -> updateStage(stage) })
+            val result = backup.upload(
+                token,
+                onStage = { stage -> updateStage(stage) },
+                onProgress = { current, total ->
+                    setProgress(
+                        workDataOf(
+                            KEY_STAGE to "preparing",
+                            KEY_PROGRESS_CURRENT to current,
+                            KEY_PROGRESS_TOTAL to total,
+                        ),
+                    )
+                },
+            )
             prefs.edit().putLong(KEY_LAST_SUCCESS, System.currentTimeMillis())
                 .putString(KEY_LAST_KIND, if (manual) "manual" else "automatic")
                 .putString(KEY_LAST_ERROR, if (result.cleanupFailures == 0) "" else "cleanup").apply()
@@ -99,6 +111,8 @@ class DriveBackupWorker @AssistedInject constructor(
         const val WORK_NAME = "drive_backup_periodic"
         const val MANUAL_WORK_NAME = "drive_backup_manual"
         const val KEY_STAGE = "stage"
+        const val KEY_PROGRESS_CURRENT = "progress_current"
+        const val KEY_PROGRESS_TOTAL = "progress_total"
         private const val KEY_MANUAL = "manual"
 
         fun backupNow(context: Context) {

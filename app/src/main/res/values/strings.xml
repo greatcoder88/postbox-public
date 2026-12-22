@@ -1004,6 +1004,11 @@
     <string name="drive_restore_summary">Last restore: %1$d messages and %2$d settings applied.</string>
     <string name="drive_restore_summary_provider">Last restore: %1$d messages (%2$d added to SMS store), %3$d skipped (%4$d saved in PostBox only), %5$d settings applied.</string>
     <string name="drive_restore_progress">Restoring messages: %1$d of %2$d (%3$d added to SMS store, %4$d skipped)</string>
+    <string name="drive_progress_messages_count">%1$s of %2$s messages</string>
+    <string name="drive_progress_restore_detail">%1$s added to SMS store · %2$s skipped</string>
+    <string name="drive_progress_backup_preparing">Preparing messages</string>
+    <string name="drive_progress_backup_uploading">Uploading backup to Drive</string>
+    <string name="drive_progress_leave_note">You can leave this screen while it runs.</string>
     <string name="drive_restore_provider_sim_note">Your phone assigned a SIM to %1$d restored messages. The SIM shown in messaging apps may be inaccurate.</string>
     <string name="drive_restore_added_to_store">%1$d added to Android SMS store (existing messages kept intact).</string>
     <string name="drive_restore_room_only_note">%1$d saved in PostBox only (not added to Android SMS store).</string>

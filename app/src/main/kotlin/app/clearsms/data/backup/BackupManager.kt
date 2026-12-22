@@ -89,6 +89,7 @@ class BackupManager(
         output: OutputStream,
         otpCutoffMs: Long? = null,
         preferAndroidSmsSource: Boolean = false,
+        onProgress: suspend (processed: Int, total: Int) -> Unit = { _, _ -> },
     ) {
         // Keep a consistent database snapshot while streaming message pages.
         // Do not close the caller's stream.
@@ -123,11 +124,19 @@ class BackupManager(
                     scanAfter = scan.last().id
                 }
                 val usedRoomIds = mutableSetOf<Long>()
-                AndroidSmsBackupReader(appContext).forEachPage { page ->
+                val reader = AndroidSmsBackupReader(appContext)
+                val totalSms = reader.countEligible()
+                var scanned = 0
+                if (totalSms > 0) onProgress(0, totalSms)
+                reader.forEachPage { page ->
                     val linkedBySystemId = database.messageDao()
                         .bySystemSmsIds(page.map { it.id })
                         .associateBy { it.systemSmsId }
                     for (providerRow in page) {
+                        scanned++
+                        if (totalSms > 0 && (scanned == 1 || scanned == totalSms || scanned % 250 == 0)) {
+                            onProgress(scanned, totalSms)
+                        }
                         val metadata = SmsBackupMetadataLookup.Metadata(
                             type = providerRow.type,
                             subscriptionId = providerRow.subscriptionId,
