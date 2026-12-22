@@ -579,6 +579,84 @@ class SmsRestoreProviderInstrumentedTest {
         assertThat(unblockedThreadMessages.single().isBlockedSender).isFalse()
     }
 
+    @Test
+    fun androidFirstBackupReadsRealProviderAndRoundTripsThroughRestore() = runBlocking {
+        val ts = System.currentTimeMillis() - 480_000L
+        val json = Json { ignoreUnknownKeys = true }
+        val backupManager = BackupManager(db, json, context = context)
+
+        fun insertRaw(type: Int, body: String, date: Long, read: Int, dateSent: Long = 0L): Long {
+            val values = android.content.ContentValues().apply {
+                put(Telephony.Sms.ADDRESS, TEST_ADDRESS)
+                put(Telephony.Sms.BODY, body)
+                put(Telephony.Sms.DATE, date)
+                put(Telephony.Sms.TYPE, type)
+                put(Telephony.Sms.READ, read)
+                put(Telephony.Sms.SEEN, 1)
+                put(Telephony.Sms.SUBSCRIPTION_ID, SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+                if (dateSent > 0L) put(Telephony.Sms.DATE_SENT, dateSent)
+            }
+            return context.contentResolver.insert(Telephony.Sms.CONTENT_URI, values)!!.lastPathSegment!!.toLong()
+        }
+
+        // Inbox (matched in Room with enrichment), Sent (missing from Room), and Draft (excluded).
+        val inboxId = insertRaw(Telephony.Sms.MESSAGE_TYPE_INBOX, "synthetic-backup-in", ts, read = 0, dateSent = ts - 1_500L)
+        insertRaw(Telephony.Sms.MESSAGE_TYPE_SENT, "synthetic-backup-out", ts + 5_000L, read = 1)
+        insertRaw(Telephony.Sms.MESSAGE_TYPE_DRAFT, "synthetic-backup-draft", ts + 10_000L, read = 1)
+
+        db.messageDao().insert(
+            MessageEntity(
+                id = 0, threadId = 1, sender = TEST_ADDRESS, normalizedSender = TEST_ADDRESS,
+                body = "synthetic-backup-in", timestamp = ts, isRead = true, isArchived = true,
+                category = Category.IMPORTANT, systemSmsId = inboxId,
+            ),
+        )
+        // PostBox-only row (no Android SMS entry) must be excluded from Android-first SMS backup.
+        db.messageDao().insert(
+            MessageEntity(
+                id = 0, threadId = 2, sender = TEST_ADDRESS, normalizedSender = TEST_ADDRESS,
+                body = "synthetic-postbox-only", timestamp = ts + 15_000L,
+                category = Category.PERSONAL, systemSmsId = null,
+            ),
+        )
+
+        val out = ByteArrayOutputStream()
+        backupManager.exportTo(out, preferAndroidSmsSource = true)
+        val payload = out.toByteArray()
+        val doc = json.decodeFromString(BackupDocument.serializer(), out.toString(Charsets.UTF_8.name()))
+
+        // Scope: received and sent SMS only (draft + PostBox-only excluded).
+        assertThat(doc.messages).hasSize(2)
+        val exportedIn = doc.messages.single { it.body == "synthetic-backup-in" }
+        val exportedOut = doc.messages.single { it.body == "synthetic-backup-out" }
+        assertThat(exportedIn.smsType).isEqualTo(Telephony.Sms.MESSAGE_TYPE_INBOX)
+        assertThat(exportedIn.isRead).isFalse()
+        assertThat(exportedIn.sourceDateSent).isEqualTo(ts - 1_500L)
+        assertThat(exportedIn.category).isEqualTo(Category.IMPORTANT.name)
+        assertThat(exportedIn.isArchived).isTrue()
+        assertThat(exportedOut.smsType).isEqualTo(Telephony.Sms.MESSAGE_TYPE_SENT)
+        assertThat(exportedOut.isRead).isTrue()
+
+        // Simulate restoring onto a clean phone (empty provider + empty Room).
+        cleanupSyntheticRows()
+        db.clearAllTables()
+        val restoreResult = backupManager.importFromWithSmsProvider(payload.inputStream(), UUID.randomUUID())
+        assertThat(restoreResult.needsReview).isFalse()
+        assertThat(restoreResult.providerInserted).isEqualTo(2)
+        assertThat(restoreResult.messages).isEqualTo(2)
+
+        val restoredProvider = queryTestRows(TEST_ADDRESS)
+        assertThat(restoredProvider.map { it.first }).containsExactly(
+            Telephony.Sms.MESSAGE_TYPE_INBOX,
+            Telephony.Sms.MESSAGE_TYPE_SENT,
+        ).inOrder()
+        val restoredRoomIn = db.messageDao().getAll().single { it.body == "synthetic-backup-in" }
+        assertThat(restoredRoomIn.category).isEqualTo(Category.IMPORTANT)
+        assertThat(restoredRoomIn.isArchived).isTrue()
+        assertThat(restoredRoomIn.isRead).isFalse()
+        assertThat(db.messageDao().getAll().single { it.body == "synthetic-backup-out" }.isOutgoing).isTrue()
+    }
+
     companion object {
         private const val TEST_ADDRESS = "POSTBOXTEST"
         private const val TEST_ADDRESS_UNBLOCKED = "POSTBOXOK"
