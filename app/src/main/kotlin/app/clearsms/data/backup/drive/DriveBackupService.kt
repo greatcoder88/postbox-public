@@ -264,9 +264,11 @@ class DriveBackupService @Inject constructor(
             archive.inputStream().buffered().use { DriveBackupArchive.verify(it) }
             onStage("uploading")
             val store = DriveJsonStore(DriveHttpTransport(), token)
-            DriveBackupCoordinator(store).publish(archive) { uploaded, total ->
-                onUploadProgress(uploaded, total)
-            }
+            DriveBackupCoordinator(store).publish(
+                archive,
+                { uploaded, total -> onUploadProgress(uploaded, total) },
+                { kotlinx.coroutines.runBlocking { onStage("verifying") } },
+            )
         } finally {
             temporary.deleteRecursively()
         }

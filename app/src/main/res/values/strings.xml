@@ -991,6 +991,7 @@
     <string name="drive_stage_connecting">Connecting to Google Drive…</string>
     <string name="drive_stage_preparing">Preparing your messages and settings…</string>
     <string name="drive_stage_uploading">Uploading and verifying your backup…</string>
+    <string name="drive_stage_verifying">Verifying backup in Drive…</string>
     <string name="drive_stage_starting">Starting backup…</string>
     <string name="drive_stage_background">You can leave this screen. Android will continue the backup when conditions permit.</string>
     <string name="drive_schedule_explanation">Android may delay scheduled backups to save battery or until the internet is available.</string>
@@ -1072,6 +1073,7 @@
     <string name="drive_b_account">Google account</string>
     <string name="drive_progress_bytes_count">%1$s of %2$s</string>
     <string name="drive_progress_notif_detail">%1$s · %2$d%%</string>
+    <string name="drive_progress_notif_stage_detail">%1$s · %2$s</string>
 </resources>
 
 

@@ -50,7 +50,7 @@ class DriveBackupNotificationsTest {
             .isEqualTo(NotificationManager.IMPORTANCE_LOW)
     }
 
-    @Test fun `determinate progress notification displays max progress and detail text`() {
+    @Test fun `determinate progress notification displays stage alongside count and percentage`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val id = UUID.randomUUID()
         val info = DriveBackupNotifications.create(
@@ -60,6 +60,45 @@ class DriveBackupNotificationsTest {
         assertThat(info.notification.extras.getInt(Notification.EXTRA_PROGRESS)).isEqualTo(42)
         assertThat(info.notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)).isFalse()
         assertThat(info.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-            .isEqualTo("4.2 MB of 10.0 MB · 42%")
+            .isEqualTo("${context.getString(R.string.drive_progress_backup_uploading)} · 4.2 MB of 10.0 MB · 42%")
+    }
+
+    @Test fun `verifying stage notification is indeterminate and replaces upload progress in place`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val id = UUID.randomUUID()
+
+        DriveBackupNotifications.updateProgress(context, id, "uploading", 0, 100, "0 B of 1.0 KB · 0%")
+        DriveBackupNotifications.updateProgress(context, id, "uploading", 100, 100, "1.0 KB of 1.0 KB · 100%")
+        val uploadNotif = manager.activeNotifications.single {
+            it.notification.channelId == DriveBackupNotifications.CHANNEL_ID
+        }
+        assertThat(uploadNotif.notification.extras.getInt(Notification.EXTRA_PROGRESS)).isEqualTo(100)
+        assertThat(uploadNotif.notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)).isFalse()
+        assertThat(uploadNotif.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            .isEqualTo("${context.getString(R.string.drive_progress_backup_uploading)} · 1.0 KB of 1.0 KB · 100%")
+
+        val verifying = DriveBackupNotifications.create(context, id, "verifying")
+        assertThat(verifying.notificationId).isEqualTo(uploadNotif.id)
+        assertThat(verifying.notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)).isTrue()
+        assertThat(verifying.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            .isEqualTo(context.getString(R.string.drive_stage_verifying))
+    }
+
+    @Test fun `preparing and restoring notifications keep stage text alongside count and percentage`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val id = UUID.randomUUID()
+        val preparing = DriveBackupNotifications.create(
+            context, id, "preparing", current = 5, total = 10, detail = "5 of 10 messages · 50%",
+        )
+        assertThat(preparing.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            .isEqualTo("${context.getString(R.string.drive_progress_backup_preparing)} · 5 of 10 messages · 50%")
+
+        val restoring = DriveBackupNotifications.create(
+            context, id, "restoring", current = 3, total = 4, detail = "3 of 4 messages · 75%",
+        )
+        assertThat(restoring.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            .isEqualTo("${context.getString(R.string.drive_stage_restoring_background)} · 3 of 4 messages · 75%")
     }
 }

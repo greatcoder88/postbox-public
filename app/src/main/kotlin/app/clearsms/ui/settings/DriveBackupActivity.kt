@@ -280,6 +280,7 @@ class DriveBackupActivity : ComponentActivity() {
                         "connecting" -> getString(R.string.drive_stage_connecting)
                         "preparing" -> getString(R.string.drive_progress_backup_preparing)
                         "uploading" -> getString(R.string.drive_progress_backup_uploading)
+                        "verifying" -> getString(R.string.drive_stage_verifying)
                         else -> getString(R.string.drive_stage_starting)
                     }
                     else -> ""
@@ -310,6 +311,7 @@ class DriveBackupActivity : ComponentActivity() {
                         "connecting" -> getString(R.string.drive_stage_connecting)
                         "preparing" -> getString(R.string.drive_progress_backup_preparing)
                         "uploading" -> getString(R.string.drive_progress_backup_uploading)
+                        "verifying" -> getString(R.string.drive_stage_verifying)
                         else -> getString(R.string.drive_stage_starting)
                     }
                 } else if (!backupRunning) {

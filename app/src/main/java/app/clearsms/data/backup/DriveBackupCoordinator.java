@@ -40,10 +40,14 @@ public final class DriveBackupCoordinator {
         return publish(archive, null);
     }
     public Outcome publish(File archive, DriveHttpTransport.ProgressListener progress) throws IOException {
+        return publish(archive, progress, null);
+    }
+    public Outcome publish(File archive, DriveHttpTransport.ProgressListener progress, Runnable onVerifying) throws IOException {
         if (archive==null || !archive.isFile() || archive.length()==0) throw new IOException("Empty backup");
         long length=archive.length();
         String checksum=sha256(archive);
         RemoteFile candidate=store.upload(archive, progress);
+        if (onVerifying != null) onVerifying.run();
         return confirmAndPrune(candidate, length, checksum);
     }
     private Outcome confirmAndPrune(RemoteFile candidate, long expectedSize, String expectedSha) throws IOException {

@@ -12,6 +12,8 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
@@ -36,6 +38,63 @@ public class DriveHttpTransportTest {
             String body = new String(received.get(), StandardCharsets.UTF_8);
             assertTrue(body.contains("clearsms-backup.zip"));
             assertTrue(body.contains("synthetic-zip-bytes"));
+        } finally { file.delete(); }
+    }
+
+    @Test public void smallUploadReportsZeroThenTotalInOrder() throws Exception {
+        byte[] data = "small-backup".getBytes(StandardCharsets.UTF_8);
+        List<long[]> events = new ArrayList<>();
+        File file = File.createTempFile("drive-small", ".zip");
+        try (LoopbackServer server = new LoopbackServer((line, body) -> "{}".getBytes(StandardCharsets.UTF_8))) {
+            try (FileOutputStream out = new FileOutputStream(file)) { out.write(data); }
+            String base = "http://127.0.0.1:" + server.port();
+            DriveHttpTransport transport = new DriveHttpTransport(base, base + "/upload");
+            transport.uploadCandidate("test-token", file, (transferred, total) -> events.add(new long[]{transferred, total}));
+            assertEquals(2, events.size());
+            assertArrayEquals(new long[]{0L, data.length}, events.get(0));
+            assertArrayEquals(new long[]{data.length, data.length}, events.get(1));
+        } finally { file.delete(); }
+    }
+
+    @Test public void largeUploadReportsMonotonicProgressEndingAtTotal() throws Exception {
+        byte[] data = new byte[200 * 1024];
+        for (int i = 0; i < data.length; i++) data[i] = (byte) (i & 0xff);
+        List<long[]> events = new ArrayList<>();
+        File file = File.createTempFile("drive-large", ".zip");
+        try (LoopbackServer server = new LoopbackServer((line, body) -> "{}".getBytes(StandardCharsets.UTF_8))) {
+            try (FileOutputStream out = new FileOutputStream(file)) { out.write(data); }
+            String base = "http://127.0.0.1:" + server.port();
+            DriveHttpTransport transport = new DriveHttpTransport(base, base + "/upload");
+            transport.uploadCandidate("test-token", file, (transferred, total) -> events.add(new long[]{transferred, total}));
+            assertTrue("Expected intermediate progress updates", events.size() >= 4);
+            assertArrayEquals(new long[]{0L, data.length}, events.get(0));
+            long prev = -1L;
+            for (long[] event : events) {
+                assertEquals(data.length, event[1]);
+                assertTrue("Progress went backwards: " + prev + " -> " + event[0], event[0] >= prev);
+                prev = event[0];
+            }
+            assertArrayEquals(new long[]{data.length, data.length}, events.get(events.size() - 1));
+        } finally { file.delete(); }
+    }
+
+    @Test public void failedUploadReportsHttpErrorAfterStreaming() throws Exception {
+        byte[] data = "will-fail-backup".getBytes(StandardCharsets.UTF_8);
+        List<long[]> events = new ArrayList<>();
+        File file = File.createTempFile("drive-fail", ".zip");
+        try (LoopbackServer server = new LoopbackServer((line, body) -> "server error".getBytes(StandardCharsets.UTF_8), 500)) {
+            try (FileOutputStream out = new FileOutputStream(file)) { out.write(data); }
+            String base = "http://127.0.0.1:" + server.port();
+            DriveHttpTransport transport = new DriveHttpTransport(base, base + "/upload");
+            try {
+                transport.uploadCandidate("test-token", file, (transferred, total) -> events.add(new long[]{transferred, total}));
+                fail("Expected HTTP 500 exception");
+            } catch (DriveHttpTransport.DriveHttpException expected) {
+                assertEquals(500, expected.status);
+            }
+            assertEquals(2, events.size());
+            assertArrayEquals(new long[]{0L, data.length}, events.get(0));
+            assertArrayEquals(new long[]{data.length, data.length}, events.get(1));
         } finally { file.delete(); }
     }
 
@@ -68,12 +127,16 @@ public class DriveHttpTransportTest {
         private final Thread thread;
 
         LoopbackServer(Handler handler) throws IOException {
+            this(handler, 200);
+        }
+
+        LoopbackServer(Handler handler, int statusCode) throws IOException {
             socket = new ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"));
             thread = new Thread(() -> {
                 while (!socket.isClosed()) {
                     try (Socket client = socket.accept()) {
                         client.setSoTimeout(5000);
-                        handleClient(client, handler);
+                        handleClient(client, handler, statusCode);
                     } catch (IOException ignored) {
                         if (socket.isClosed()) return;
                     }
@@ -85,7 +148,7 @@ public class DriveHttpTransportTest {
 
         int port() { return socket.getLocalPort(); }
 
-        private static void handleClient(Socket client, Handler handler) throws IOException {
+        private static void handleClient(Socket client, Handler handler, int statusCode) throws IOException {
             InputStream in = client.getInputStream();
             String headers = readHeaders(in);
             if (headers.isEmpty()) return;
@@ -104,7 +167,8 @@ public class DriveHttpTransportTest {
             byte[] body = readExactly(in, contentLength);
             byte[] response = handler.handle(requestLine, body);
             OutputStream out = client.getOutputStream();
-            String head = "HTTP/1.1 200 OK\r\nContent-Length: " + response.length + "\r\nConnection: close\r\n\r\n";
+            String reason = statusCode == 200 ? "OK" : "Internal Server Error";
+            String head = "HTTP/1.1 " + statusCode + " " + reason + "\r\nContent-Length: " + response.length + "\r\nConnection: close\r\n\r\n";
             out.write(head.getBytes(StandardCharsets.US_ASCII));
             out.write(response);
             out.flush();

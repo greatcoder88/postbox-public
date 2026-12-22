@@ -47,6 +47,7 @@ class DriveBackupWorker @AssistedInject constructor(
             val numberFormat = java.text.NumberFormat.getIntegerInstance()
             var lastNotifPercent = -1
             var lastUploadPercent = -1
+            var lastUploadedBytes = -1L
             val result = backup.upload(
                 token,
                 onStage = { stage -> updateStage(stage) },
@@ -76,17 +77,22 @@ class DriveBackupWorker @AssistedInject constructor(
                     }
                 },
                 onUploadProgress = { uploaded, total ->
-                    if (total > 0L) {
+                    if (total > 0L && uploaded >= lastUploadedBytes) {
+                        lastUploadedBytes = uploaded
                         val pct = ((uploaded * 100L) / total).toInt().coerceIn(0, 100)
                         if (pct != lastUploadPercent && (pct == 0 || pct == 100 || pct - lastUploadPercent >= 2)) {
                             lastUploadPercent = pct
-                            setProgressAsync(
-                                workDataOf(
-                                    KEY_STAGE to "uploading",
-                                    KEY_BYTES_CURRENT to uploaded,
-                                    KEY_BYTES_TOTAL to total,
-                                ),
+                            val progressData = workDataOf(
+                                KEY_STAGE to "uploading",
+                                KEY_BYTES_CURRENT to uploaded,
+                                KEY_BYTES_TOTAL to total,
                             )
+                            try {
+                                setProgressAsync(progressData).get()
+                            } catch (_: java.util.concurrent.ExecutionException) {
+                            } catch (e: InterruptedException) {
+                                Thread.currentThread().interrupt()
+                            }
                             val detail = context.getString(
                                 app.clearsms.R.string.drive_progress_notif_detail,
                                 context.getString(

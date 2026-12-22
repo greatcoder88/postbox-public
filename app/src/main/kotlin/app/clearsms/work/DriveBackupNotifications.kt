@@ -111,10 +111,22 @@ internal object DriveBackupNotifications {
         val label = when (stage) {
             "connecting" -> R.string.drive_stage_connecting
             "preparing" -> R.string.drive_stage_preparing
+            "verifying" -> R.string.drive_stage_verifying
             "restoring" -> R.string.drive_stage_restoring_background
             else -> R.string.drive_stage_uploading
         }
-        val contentText = if (!detail.isNullOrBlank()) detail else context.getString(label)
+        val compactStageLabel = when (stage) {
+            "preparing" -> R.string.drive_progress_backup_preparing
+            "uploading" -> R.string.drive_progress_backup_uploading
+            "verifying" -> R.string.drive_stage_verifying
+            "restoring" -> R.string.drive_stage_restoring_background
+            else -> label
+        }
+        val contentText = if (!detail.isNullOrBlank()) {
+            context.getString(R.string.drive_progress_notif_stage_detail, context.getString(compactStageLabel), detail)
+        } else {
+            context.getString(label)
+        }
         val determinate = total > 0
         val intent = Intent(context, DriveBackupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
