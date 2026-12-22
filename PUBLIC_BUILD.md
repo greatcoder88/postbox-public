@@ -1,6 +1,6 @@
-# Postbox public source snapshot
+# PostBox public source snapshot
 
-This repository contains a public source snapshot of the Postbox personal build,
+This repository contains a public source snapshot of the PostBox personal build,
 derived from Clear SMS. See LICENSE and NOTICE for attribution and licenses.
 Google Drive backup is optional and requires a Google Cloud project and an
 Android OAuth client configured for the app's package and signing certificate.
@@ -12,6 +12,7 @@ trusted environment, using a key you control. A build signed with a different
 key cannot update an installed APK signed by another key. Drive authorization
 and access to an existing backup must be verified for the signed build.
 
-The snapshot represents the last existing signed release source. Experimental
-restore reliability work has not been included. Back up important data and
+The default branch is an earlier snapshot and does not include the newer Drive
+restore work on `codex/sms-restore-fixes`. Do not assume it matches the latest
+signed personal release. Back up important data and
 validate restoration before removing an installed app.
