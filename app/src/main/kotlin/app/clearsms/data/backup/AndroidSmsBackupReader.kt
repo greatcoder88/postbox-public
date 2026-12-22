@@ -5,11 +5,15 @@ import android.provider.Telephony
 import java.io.IOException
 
 /**
- * Streams eligible sent/received SMS directly from Android's SMS store in
- * ascending `_id` pages so Android is the source of truth for backups.
+ * Streams eligible sent/received SMS (`TYPE IN (1, 2)`) directly from Android's
+ * SMS store in ascending `_id` pages so Android is the source of truth for SMS
+ * backups.
  *
- * Fails closed on provider errors, null cursors, or missing required columns.
- * Never logs SMS content or phone numbers.
+ * Scope: SMS inbox/sent only. MMS, drafts, outbox, failed, queued, and
+ * PostBox-only rows are intentionally excluded and require separate handling.
+ *
+ * Fails closed on provider errors, null cursors, missing required columns, or
+ * incomplete rows. Never logs SMS content or phone numbers.
  */
 internal class AndroidSmsBackupReader(private val context: Context) {
     internal data class ProviderSms(
@@ -89,6 +93,8 @@ internal class AndroidSmsBackupReader(private val context: Context) {
                 throw IOException("Could not read the Android SMS store for backup", e)
             } ?: throw IOException("Android SMS store is unavailable")
 
+            var rawCount = 0
+            var lastSeenId = afterId
             val page = try {
                 cursor.use {
                     val idIdx = it.getColumnIndexOrThrow(Telephony.Sms._ID)
@@ -102,12 +108,19 @@ internal class AndroidSmsBackupReader(private val context: Context) {
                     val threadIdx = it.getColumnIndex(Telephony.Sms.THREAD_ID)
                     buildList<ProviderSms> {
                         while (it.moveToNext()) {
-                            if (it.isNull(idIdx) || it.isNull(addrIdx) || it.isNull(bodyIdx) ||
-                                it.isNull(dateIdx) || it.isNull(typeIdx)) {
-                                continue
+                            rawCount++
+                            if (it.isNull(idIdx)) {
+                                throw IOException("Android SMS store returned an invalid row id")
                             }
                             val id = it.getLong(idIdx)
-                            if (id <= 0L) continue
+                            if (id <= 0L) {
+                                throw IOException("Android SMS store returned an invalid row id")
+                            }
+                            if (id > lastSeenId) lastSeenId = id
+                            if (it.isNull(addrIdx) || it.isNull(bodyIdx) ||
+                                it.isNull(dateIdx) || it.isNull(typeIdx)) {
+                                throw IOException("Android SMS store returned incomplete SMS data")
+                            }
                             val type = it.getInt(typeIdx)
                             if (type != Telephony.Sms.MESSAGE_TYPE_INBOX && type != Telephony.Sms.MESSAGE_TYPE_SENT) {
                                 continue
@@ -149,10 +162,10 @@ internal class AndroidSmsBackupReader(private val context: Context) {
             } catch (e: Exception) {
                 throw IOException("Could not read the Android SMS store for backup", e)
             }
-            if (page.isEmpty()) break
-            block(page)
-            if (page.size < pageSize) break
-            afterId = page.last().id
+            if (rawCount == 0) break
+            if (page.isNotEmpty()) block(page)
+            if (rawCount < pageSize || lastSeenId <= afterId) break
+            afterId = lastSeenId
         }
     }
 

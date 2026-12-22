@@ -17,6 +17,7 @@ import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.After
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -160,6 +161,48 @@ class AndroidSmsBackupReaderTest {
         assertThat(exported.body).isEqualTo("New message")
         assertThat(exported.category).isEqualTo(Category.UNKNOWN.name)
         assertThat(exported.extractedOtp).isNull()
+    }
+
+    @Test
+    fun duplicateAndroidRowsDoNotReceiveAmbiguousUnlinkedRoomEnrichment() = runBlocking {
+        addProviderSms(20, "OTP", "Same code", 8_000L, Telephony.Sms.MESSAGE_TYPE_INBOX)
+        addProviderSms(21, "OTP", "Same code", 8_000L, Telephony.Sms.MESSAGE_TYPE_INBOX)
+        // Unlinked Room row matches both Android SMS rows — must not guess which one owns it.
+        db.messageDao().insert(
+            MessageEntity(
+                id = 0, threadId = 1, sender = "OTP", normalizedSender = "OTP",
+                body = "Same code", timestamp = 8_000L, category = Category.OTP,
+                extractedOtp = "4321", systemSmsId = null,
+            ),
+        )
+
+        val out = ByteArrayOutputStream()
+        BackupManager(db, json, context = context).exportTo(out, preferAndroidSmsSource = true)
+        val doc = json.decodeFromString(BackupDocument.serializer(), out.toString(Charsets.UTF_8.name()))
+
+        assertThat(doc.messages).hasSize(2)
+        assertThat(doc.messages.all { it.extractedOtp == null }).isTrue()
+        assertThat(doc.messages.all { it.category == Category.UNKNOWN.name }).isTrue()
+    }
+
+    @Test
+    fun incompleteProviderRowFailsClosedInsteadOfSilentlySkipping() {
+        BackupReaderProvider.rows.add(
+            ContentValues().apply {
+                put(Telephony.Sms._ID, 30L)
+                putNull(Telephony.Sms.ADDRESS)
+                put(Telephony.Sms.BODY, "incomplete")
+                put(Telephony.Sms.DATE, 9_000L)
+                put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_INBOX)
+            },
+        )
+
+        assertThrows(java.io.IOException::class.java) {
+            runBlocking {
+                BackupManager(db, json, context = context)
+                    .exportTo(ByteArrayOutputStream(), preferAndroidSmsSource = true)
+            }
+        }
     }
 }
 

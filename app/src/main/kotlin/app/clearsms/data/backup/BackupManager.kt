@@ -149,11 +149,23 @@ class BackupManager(
                                 it.timestamp == providerRow.date &&
                                 it.id !in usedRoomIds
                         }
-                        // Fallback match: unique unlinked Room row with exact key.
-                        val matched = direct ?: database.messageDao()
-                            .restoreCandidates(providerRow.address, providerRow.body, providerRow.date)
-                            .filter { it.systemSmsId == null && it.id !in usedRoomIds }
-                            .singleOrNull()
+                        // Fallback match: only when BOTH the Android SMS row
+                        // AND the unlinked Room row are unique for this exact
+                        // (address, body, date) key — never guess on duplicates.
+                        val matched = direct ?: run {
+                            val unlinked = database.messageDao()
+                                .restoreCandidates(providerRow.address, providerRow.body, providerRow.date)
+                                .filter { it.systemSmsId == null && it.id !in usedRoomIds }
+                            if (unlinked.size != 1) {
+                                null
+                            } else {
+                                val key = SmsRestorePlanner.Key(providerRow.address, providerRow.body, providerRow.date)
+                                val providerCount = SmsProviderSnapshot(appContext)
+                                    .read(listOf(key))
+                                    .count { it.key == key }
+                                if (providerCount == 1) unlinked.single() else null
+                            }
+                        }
                         if (matched != null) {
                             usedRoomIds.add(matched.id)
                             if (matched.deletedAt != null ||
