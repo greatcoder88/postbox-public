@@ -141,6 +141,7 @@ private data class RestoreUiOutcome(
     val deferredDuplicate: Int = 0,
     val deferredDeleted: Int = 0,
     val deferredConflict: Int = 0,
+    val roomOnly: Int = 0,
 )
 
 /** In-progress integrated Drive backup screen. */
@@ -321,6 +322,7 @@ class DriveBackupActivity : ComponentActivity() {
                                 deferredDuplicate = saved.getInt(DriveRestoreWorker.KEY_DEFERRED_DUPLICATE, 0),
                                 deferredDeleted = saved.getInt(DriveRestoreWorker.KEY_DEFERRED_DELETED, 0),
                                 deferredConflict = saved.getInt(DriveRestoreWorker.KEY_DEFERRED_CONFLICT, 0),
+                                roomOnly = saved.getInt(DriveRestoreWorker.KEY_ROOM_ONLY, 0),
                             )
                             lastRestoreOutcome = result
                             restoreCompletedAt = saved.getLong(DriveRestoreWorker.KEY_COMPLETED_AT, 0L)
@@ -392,6 +394,7 @@ class DriveBackupActivity : ComponentActivity() {
                             deferredDuplicate = output.getInt(DriveRestoreWorker.KEY_DEFERRED_DUPLICATE, 0),
                             deferredDeleted = output.getInt(DriveRestoreWorker.KEY_DEFERRED_DELETED, 0),
                             deferredConflict = output.getInt(DriveRestoreWorker.KEY_DEFERRED_CONFLICT, 0),
+                            roomOnly = output.getInt(DriveRestoreWorker.KEY_ROOM_ONLY, 0),
                         )
                         lastRestoreOutcome = result
                         val restorePrefs = getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, MODE_PRIVATE)
@@ -631,6 +634,9 @@ class DriveBackupActivity : ComponentActivity() {
                                         if (outcome.providerInserted > 0) {
                                             Text(stringResource(R.string.drive_restore_added_to_store, outcome.providerInserted), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
+                                        if (outcome.roomOnly > 0) {
+                                            Text(stringResource(R.string.drive_restore_room_only_note, outcome.roomOnly), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                         if (outcome.providerAssignedSim > 0) {
                                             Text(stringResource(R.string.drive_restore_provider_sim_note, outcome.providerAssignedSim), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
@@ -690,6 +696,9 @@ class DriveBackupActivity : ComponentActivity() {
                                                     Text(pluralStringResource(R.plurals.drive_ux_settings_applied_count, previous.settings, previous.settings), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     if (previous.providerInserted > 0) {
                                                         Text(stringResource(R.string.drive_restore_added_to_store, previous.providerInserted), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                    if (previous.roomOnly > 0) {
+                                                        Text(stringResource(R.string.drive_restore_room_only_note, previous.roomOnly), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
                                                     if (previous.smsDeferred > 0) {
                                                         val reasons = deferredReasonsText(previous)

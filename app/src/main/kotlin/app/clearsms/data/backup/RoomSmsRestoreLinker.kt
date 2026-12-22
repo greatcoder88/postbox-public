@@ -25,6 +25,7 @@ internal class RoomSmsRestoreLinker(private val database: ClearSmsDatabase) {
         providerType: Int,
         providerThreadId: Long? = null,
         verifiedProviderSubscriptionId: Int? = null,
+        allowDuplicateProviderRow: Boolean = false,
     ): Result {
         require(verifiedProviderSubscriptionId == null || verifiedProviderSubscriptionId >= 0)
         require(providerId > 0 && providerType in 1..2) { "Invalid provider SMS identity" }
@@ -47,20 +48,29 @@ internal class RoomSmsRestoreLinker(private val database: ClearSmsDatabase) {
                 }
             }
             val candidates = dao.restoreCandidates(message.sender, message.body, message.timestamp)
-            if (candidates.size > 1) return@withTransaction Result.ReviewRequired
-            val candidate = candidates.singleOrNull()
-            if (candidate != null) {
-                if (candidate.deletedAt != null || candidate.systemSmsId != null ||
-                    candidate.systemMmsId != null || candidate.mmsStatus != null ||
-                    candidate.mmsRecipients != null || candidate.attachmentKinds != null
-                ) return@withTransaction Result.ReviewRequired
-                if (candidate.subscriptionId != null && verifiedProviderSubscriptionId != null &&
-                    candidate.subscriptionId != verifiedProviderSubscriptionId) return@withTransaction Result.ReviewRequired
-                // Keep the current row's category, read state and user changes.
-                // Direction comes from the just-verified provider record.
-                dao.update(candidate.copy(systemSmsId = providerId, isOutgoing = providerType == 2,
-                    subscriptionId = candidate.subscriptionId ?: verifiedProviderSubscriptionId))
-                return@withTransaction Result.Linked(candidate.id, false)
+            if (allowDuplicateProviderRow) {
+                if (candidates.any {
+                        it.deletedAt != null || it.systemMmsId != null || it.mmsStatus != null ||
+                            it.mmsRecipients != null || it.attachmentKinds != null
+                    }) return@withTransaction Result.ReviewRequired
+                // When restoring a proven empty-provider duplicate group, each
+                // provider _id owns its own Room row instead of collapsing.
+            } else {
+                if (candidates.size > 1) return@withTransaction Result.ReviewRequired
+                val candidate = candidates.singleOrNull()
+                if (candidate != null) {
+                    if (candidate.deletedAt != null || candidate.systemSmsId != null ||
+                        candidate.systemMmsId != null || candidate.mmsStatus != null ||
+                        candidate.mmsRecipients != null || candidate.attachmentKinds != null
+                    ) return@withTransaction Result.ReviewRequired
+                    if (candidate.subscriptionId != null && verifiedProviderSubscriptionId != null &&
+                        candidate.subscriptionId != verifiedProviderSubscriptionId) return@withTransaction Result.ReviewRequired
+                    // Keep the current row's category, read state and user changes.
+                    // Direction comes from the just-verified provider record.
+                    dao.update(candidate.copy(systemSmsId = providerId, isOutgoing = providerType == 2,
+                        subscriptionId = candidate.subscriptionId ?: verifiedProviderSubscriptionId))
+                    return@withTransaction Result.Linked(candidate.id, false)
+                }
             }
             val normalized = SenderNormalizer.normalize(message.sender)
             val threadId = ThreadIdentity.resolve(dao, message.sender, normalized, providerThreadId)
@@ -83,6 +93,35 @@ internal class RoomSmsRestoreLinker(private val database: ClearSmsDatabase) {
             if (winner != null && winner.matches(message) &&
                 winner.deletedAt == null && winner.isOutgoing == (providerType == 2)
             ) Result.Linked(winner.id, false) else Result.ReviewRequired
+        }
+    }
+
+    /**
+     * Restores a PostBox-only message (such as a scheduled draft, MMS, or
+     * legacy row with no verified Android SMS match) into Room only without
+     * touching Android's SMS store.
+     */
+    internal suspend fun linkRoomOnly(message: MessageBackup): Result {
+        val dao = database.messageDao()
+        return database.withTransaction {
+            val candidates = dao.restoreCandidates(message.sender, message.body, message.timestamp)
+            if (candidates.any { it.deletedAt != null }) return@withTransaction Result.ReviewRequired
+            val existing = candidates.firstOrNull()
+            if (existing != null) return@withTransaction Result.Linked(existing.id, false)
+            val normalized = SenderNormalizer.normalize(message.sender)
+            val threadId = ThreadIdentity.resolve(dao, message.sender, normalized, null)
+            val entity = message.toEntity(RestoreIssues()).copy(
+                id = 0,
+                threadId = threadId,
+                normalizedSender = normalized,
+                systemSmsId = null,
+                providerThreadId = null,
+                isOutgoing = message.appOutgoingHint ?: false,
+                dateSent = message.sourceDateSent,
+                subscriptionId = null,
+            )
+            val inserted = dao.insertIgnore(entity)
+            if (inserted != -1L) Result.Linked(inserted, true) else Result.ReviewRequired
         }
     }
 

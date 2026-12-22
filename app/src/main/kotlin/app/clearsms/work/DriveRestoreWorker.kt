@@ -50,6 +50,7 @@ class DriveRestoreWorker @AssistedInject constructor(
                         KEY_DEFERRED_DUPLICATE to safety.getInt(KEY_DEFERRED_DUPLICATE, 0),
                         KEY_DEFERRED_DELETED to safety.getInt(KEY_DEFERRED_DELETED, 0),
                         KEY_DEFERRED_CONFLICT to safety.getInt(KEY_DEFERRED_CONFLICT, 0),
+                        KEY_ROOM_ONLY to safety.getInt(KEY_ROOM_ONLY, 0),
                     ))
                 }
                 val preview = backup.readPendingRestore(id)
@@ -88,6 +89,7 @@ class DriveRestoreWorker @AssistedInject constructor(
                         .putInt(KEY_DEFERRED_DUPLICATE, finished.messages.deferredDuplicate)
                         .putInt(KEY_DEFERRED_DELETED, finished.messages.deferredDeleted)
                         .putInt(KEY_DEFERRED_CONFLICT, finished.messages.deferredConflict)
+                        .putInt(KEY_ROOM_ONLY, finished.messages.roomOnly)
                         .remove(KEY_ERROR_REASON)
                         .commit()) {
                         // A failed commit can still change the in-memory preference values.
@@ -121,6 +123,7 @@ class DriveRestoreWorker @AssistedInject constructor(
                         KEY_DEFERRED_DUPLICATE to outcome.messages.deferredDuplicate,
                         KEY_DEFERRED_DELETED to outcome.messages.deferredDeleted,
                         KEY_DEFERRED_CONFLICT to outcome.messages.deferredConflict,
+                        KEY_ROOM_ONLY to outcome.messages.roomOnly,
                     ))
                 }
                 // The completion marker is committed by afterImport before we get here.
@@ -140,6 +143,7 @@ class DriveRestoreWorker @AssistedInject constructor(
                     KEY_DEFERRED_DUPLICATE to outcome.messages.deferredDuplicate,
                     KEY_DEFERRED_DELETED to outcome.messages.deferredDeleted,
                     KEY_DEFERRED_CONFLICT to outcome.messages.deferredConflict,
+                    KEY_ROOM_ONLY to outcome.messages.roomOnly,
                 ))
             }
         } catch (e: CancellationException) {
@@ -195,6 +199,7 @@ class DriveRestoreWorker @AssistedInject constructor(
         const val KEY_DEFERRED_DUPLICATE = "deferred_duplicate"
         const val KEY_DEFERRED_DELETED = "deferred_deleted"
         const val KEY_DEFERRED_CONFLICT = "deferred_conflict"
+        const val KEY_ROOM_ONLY = "room_only"
         const val KEY_ERROR_REASON = "error_reason"
         const val KEY_RECOVERY_REQUIRED = "recovery_required"
         const val KEY_COMPLETED_AT = "completed_at"

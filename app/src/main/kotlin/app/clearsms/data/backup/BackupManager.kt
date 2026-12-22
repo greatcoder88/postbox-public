@@ -56,6 +56,8 @@ data class RestoreResult(
     val deferredDeleted: Int = 0,
     /** Subset of deferred SMS skipped due to MMS, invalid type, or existing-row conflict. */
     val deferredConflict: Int = 0,
+    /** PostBox-only rows (e.g. scheduled drafts/MMS/legacy) linked or saved in Room only. */
+    val roomOnly: Int = 0,
 )
 
 /**
@@ -331,6 +333,7 @@ class BackupManager(
             deferredDuplicate = smsOutcome.deferredDuplicate,
             deferredDeleted = smsOutcome.deferredDeleted,
             deferredConflict = smsOutcome.deferredConflict,
+            roomOnly = smsOutcome.roomOnly,
         )
     }
 

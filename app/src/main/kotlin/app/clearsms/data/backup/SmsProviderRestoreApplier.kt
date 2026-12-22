@@ -126,4 +126,48 @@ internal class SmsProviderRestoreApplier(
             }
         }
     }
+
+    /**
+     * Inserts one verified row belonging to a proven empty-provider duplicate
+     * group. Caller must verify [SmsDuplicateGroupPolicy.Decision.InsertNext]
+     * against a fresh provider snapshot immediately before calling this.
+     */
+    internal fun insertJournaledDuplicate(
+        work: UUID,
+        row: SmsRestorePlanner.BackupRow,
+        isRead: Boolean,
+        dateSent: Long?,
+    ): Result {
+        val type = requireNotNull(row.type) { "Duplicate insert requires verified SMS type" }
+        require(type in 1..2) { "Invalid SMS type for duplicate insert" }
+        if (!DefaultSmsAppHelper.isDefaultSmsApp(context)) throw IOException("PostBox is not the default SMS app")
+        if (!journal.begin(work, row.id)) return Result.ReviewRequired
+        val uri = if (type == Telephony.Sms.MESSAGE_TYPE_INBOX) {
+            Telephony.Sms.Inbox.CONTENT_URI
+        } else {
+            Telephony.Sms.Sent.CONTENT_URI
+        }
+        val values = ContentValues().apply {
+            put(Telephony.Sms.ADDRESS, row.key.address)
+            put(Telephony.Sms.BODY, row.key.body)
+            put(Telephony.Sms.DATE, row.key.date)
+            put(Telephony.Sms.READ, if (isRead) 1 else 0)
+            put(Telephony.Sms.SEEN, 1)
+            if (dateSent != null && dateSent > 0) {
+                put(Telephony.Sms.DATE_SENT, dateSent)
+            }
+            put(Telephony.Sms.SUBSCRIPTION_ID, SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+        }
+        val inserted = try {
+            context.contentResolver.insert(uri, values)
+        } catch (_: Exception) {
+            return Result.ReviewRequired
+        } ?: return Result.ReviewRequired
+        val providerId = inserted.lastPathSegment?.toLongOrNull()
+        if (inserted.authority != Telephony.Sms.CONTENT_URI.authority || providerId == null || providerId <= 0) {
+            return Result.ReviewRequired
+        }
+        journal.markApplied(work, row.id, providerId)
+        return Result.Applied(providerId, type, insertedNow = true)
+    }
 }

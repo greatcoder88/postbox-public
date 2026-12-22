@@ -126,14 +126,15 @@ class SmsRestoreProviderInstrumentedTest {
                 "providerRows=$providerRows",
         )
 
-        // Unknown direction must never be written into the Android SMS provider.
-        assertThat(outcome.unknownDirection).isEqualTo(1)
-        assertThat(outcome.deferredBackupIds).contains(3L)
+        // PostBox-only row (null smsType) must stay out of Android's SMS store
+        // and restore cleanly into Room only.
+        assertThat(outcome.roomOnly).isEqualTo(1)
+        assertThat(outcome.deferred).isEqualTo(0)
 
         // Continue even if a provider assigns a SIM; count every unverified
         // assignment and never copy it into Room during this restore.
         assertThat(outcome.needsReview).isFalse()
-        assertThat(outcome.linked).isEqualTo(2)
+        assertThat(outcome.linked).isEqualTo(3)
         assertThat(outcome.inserted).isEqualTo(2)
         assertThat(providerRows).hasSize(2)
         assertThat(outcome.providerAssignedSim)
@@ -144,6 +145,7 @@ class SmsRestoreProviderInstrumentedTest {
         ).inOrder()
         assertThat(db.messageDao().getById(outcome.localIds.getValue(1L))!!.isOutgoing).isFalse()
         assertThat(db.messageDao().getById(outcome.localIds.getValue(2L))!!.isOutgoing).isTrue()
+        assertThat(db.messageDao().getById(outcome.localIds.getValue(3L))!!.systemSmsId).isNull()
         assertThat(db.messageDao().getById(outcome.localIds.getValue(1L))!!.subscriptionId).isNull()
         assertThat(db.messageDao().getById(outcome.localIds.getValue(2L))!!.subscriptionId).isNull()
 
@@ -151,9 +153,10 @@ class SmsRestoreProviderInstrumentedTest {
         val retry = session.apply(work, messages)
         assertThat(retry.needsReview).isFalse()
         assertThat(retry.inserted).isEqualTo(0)
-        assertThat(retry.linked).isEqualTo(2)
+        assertThat(retry.linked).isEqualTo(3)
+        assertThat(retry.roomOnly).isEqualTo(1)
         assertThat(queryTestRows()).hasSize(2)
-        assertThat(db.messageDao().getAll()).hasSize(2)
+        assertThat(db.messageDao().getAll()).hasSize(3)
     }
 
     @Test
@@ -182,18 +185,36 @@ class SmsRestoreProviderInstrumentedTest {
     }
 
     @Test
-    fun duplicateBackupRowsAreDeferredOnRealProvider() = runBlocking {
+    fun duplicateBackupRowsRestoreOnEmptyStoreAndSkipOnSubsequentWork() = runBlocking {
         val ts = System.currentTimeMillis() - 180_000L
-        val outcome = SmsRestoreSession(context, db, journal).apply(
-            work,
-            listOf(
-                syntheticBackup(20, ts, Telephony.Sms.MESSAGE_TYPE_INBOX, "synthetic-dup"),
-                syntheticBackup(21, ts, Telephony.Sms.MESSAGE_TYPE_INBOX, "synthetic-dup"),
-            ),
+        val dupMessages = listOf(
+            syntheticBackup(20, ts, Telephony.Sms.MESSAGE_TYPE_INBOX, "synthetic-dup"),
+            syntheticBackup(21, ts, Telephony.Sms.MESSAGE_TYPE_INBOX, "synthetic-dup"),
         )
-        assertThat(outcome.deferred).isEqualTo(2)
-        assertThat(outcome.linked).isEqualTo(0)
-        assertThat(queryTestRows()).isEmpty()
+        val session = SmsRestoreSession(context, db, journal)
+        val first = session.apply(work, dupMessages)
+        assertThat(first.needsReview).isFalse()
+        assertThat(first.linked).isEqualTo(2)
+        assertThat(first.inserted).isEqualTo(2)
+        assertThat(first.deferred).isEqualTo(0)
+        assertThat(queryTestRows()).hasSize(2)
+        assertThat(db.messageDao().getAll()).hasSize(2)
+
+        // Repeat with the same work id does not duplicate provider or Room rows.
+        val retry = session.apply(work, dupMessages)
+        assertThat(retry.needsReview).isFalse()
+        assertThat(retry.linked).isEqualTo(2)
+        assertThat(retry.inserted).isEqualTo(0)
+        assertThat(queryTestRows()).hasSize(2)
+        assertThat(db.messageDao().getAll()).hasSize(2)
+
+        // A new work item seeing existing rows skips duplicates instead of adding copies.
+        val other = session.apply(UUID.randomUUID(), dupMessages)
+        assertThat(other.needsReview).isFalse()
+        assertThat(other.deferred).isEqualTo(2)
+        assertThat(other.deferredDuplicate).isEqualTo(2)
+        assertThat(queryTestRows()).hasSize(2)
+        assertThat(db.messageDao().getAll()).hasSize(2)
     }
 
     @Test
@@ -249,10 +270,10 @@ class SmsRestoreProviderInstrumentedTest {
                 "tx=${first.transactions} rem=${first.reminders}",
         )
         assertThat(first.needsReview).isFalse()
-        assertThat(first.messages).isEqualTo(2)
+        assertThat(first.messages).isEqualTo(3)
         assertThat(first.providerInserted).isEqualTo(2)
-        assertThat(first.smsDeferred).isEqualTo(1)
-        assertThat(first.unknownDirection).isEqualTo(1)
+        assertThat(first.roomOnly).isEqualTo(1)
+        assertThat(first.smsDeferred).isEqualTo(0)
         assertThat(first.transactions).isEqualTo(1)
         assertThat(first.reminders).isEqualTo(1)
 
@@ -266,6 +287,7 @@ class SmsRestoreProviderInstrumentedTest {
 
         val allRoom = db.messageDao().getAll()
         assertThat(allRoom.any { it.id == existingId }).isTrue()
+        assertThat(allRoom.single { it.body == "synthetic-e2e-unknown" }.systemSmsId).isNull()
         val restoredIn = allRoom.single { it.body == "synthetic-e2e-in" }
         val account = db.accountDao().getAll().single()
         assertThat(db.transactionDao().getAll().single().rawSmsId).isEqualTo(restoredIn.id)
@@ -279,7 +301,7 @@ class SmsRestoreProviderInstrumentedTest {
         assertThat(second.transactions).isEqualTo(0)
         assertThat(second.reminders).isEqualTo(0)
         assertThat(queryTestRows()).hasSize(2)
-        assertThat(db.messageDao().getAll()).hasSize(3)
+        assertThat(db.messageDao().getAll()).hasSize(4)
         assertThat(db.transactionDao().getAll()).hasSize(1)
         assertThat(db.reminderDao().getAll()).hasSize(1)
     }

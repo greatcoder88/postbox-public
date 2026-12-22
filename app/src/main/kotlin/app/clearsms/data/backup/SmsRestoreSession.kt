@@ -43,6 +43,8 @@ internal class SmsRestoreSession(
         val deferredDeleted: Int = 0,
         /** Subset of deferred rows skipped due to MMS, invalid type, or existing-row conflict. */
         val deferredConflict: Int = 0,
+        /** PostBox-only rows (e.g. scheduled drafts/MMS/legacy) linked or saved in Room only. */
+        val roomOnly: Int = 0,
     )
 
     internal suspend fun apply(
@@ -64,16 +66,27 @@ internal class SmsRestoreSession(
                 .filter { it.type != null && it.type in 1..2 }
                 .map { it.key }
                 .distinct()
+            val snapshotReader = SmsProviderSnapshot(context)
+            // Establish an immutable empty-provider baseline once per work item.
+            // Duplicate backup groups are only inserted when this baseline is
+            // proven AND every visible provider copy belongs to this restore.
+            val emptyBaselineProven =
+                if (groups.values.any { g -> g.size > 1 && g.all { it.type != null && it.type in 1..2 } }) {
+                    journal.recordEmptyBaseline(work, snapshotReader.visibleStoreIsEmpty())
+                } else {
+                    false
+                }
             // Batch the initial provider snapshot in 400-timestamp chunks.
             // SmsProviderRestoreApplier still re-queries the exact key group
             // before any insert, and this session re-queries after any insert.
-            val prefetched = SmsProviderSnapshot(context).read(eligibleKeys)
+            val prefetched = snapshotReader.read(eligibleKeys)
             val prefetchedByBodyDate = prefetched.groupBy { it.key.body to it.key.date }
 
             val applier = SmsProviderRestoreApplier(context, journal)
             val linker = RoomSmsRestoreLinker(database)
             val targetIds = mutableMapOf<Long, Long>()
             val deferredIds = mutableListOf<Long>()
+            val handledDuplicateKeys = mutableSetOf<SmsRestorePlanner.Key>()
             var linked = 0
             var inserted = 0
             var deferred = 0
@@ -82,6 +95,8 @@ internal class SmsRestoreSession(
             var deferredDuplicate = 0
             var deferredDeleted = 0
             var deferredConflict = 0
+            var roomOnly = 0
+            var processedCount = 0
             val totalRows = rows.size
             if (totalRows > 0) {
                 onProgress(Progress(0, totalRows, 0, 0, 0))
@@ -107,20 +122,199 @@ internal class SmsRestoreSession(
                 deferredDuplicate = deferredDuplicate,
                 deferredDeleted = deferredDeleted,
                 deferredConflict = deferredConflict,
+                roomOnly = roomOnly,
             )
 
-            for ((index, row) in rows.withIndex()) {
-                val processed = index + 1
-                val message = byId.getValue(row.id)
-                // Format-1 rows lack a reliable SMS/MMS discriminator as well as
-                // direction. Never turn a legacy MMS or unknown direction into SMS.
-                if (row.type == null || row.type !in 1..2) {
-                    deferred++
-                    deferredIds.add(row.id)
-                    if (row.type == null) unknownDirection++ else deferredConflict++
-                    emitProgress(processed)
+            fun toPolicyPhase(phase: SmsRestoreJournal.Phase): SmsDuplicateGroupPolicy.Phase =
+                when (phase) {
+                    SmsRestoreJournal.Phase.PENDING -> SmsDuplicateGroupPolicy.Phase.PENDING
+                    SmsRestoreJournal.Phase.APPLIED -> SmsDuplicateGroupPolicy.Phase.APPLIED
+                    SmsRestoreJournal.Phase.LINKED -> SmsDuplicateGroupPolicy.Phase.LINKED
+                }
+
+            for (row in rows) {
+                val group = groups.getValue(row.key)
+                if (group.size > 1 && row.key in handledDuplicateKeys) continue
+
+                // PostBox-only rows (scheduled drafts, MMS, legacy rows without a
+                // verified Android SMS match) restore into Room only — never into
+                // Android's shared SMS store.
+                if (row.type == null) {
+                    processedCount++
+                    when (val local = linker.linkRoomOnly(byId.getValue(row.id))) {
+                        is RoomSmsRestoreLinker.Result.Linked -> {
+                            targetIds[row.id] = local.localId
+                            linked++
+                            roomOnly++
+                        }
+                        RoomSmsRestoreLinker.Result.ReviewRequired -> {
+                            deferred++
+                            deferredDeleted++
+                            deferredIds.add(row.id)
+                        }
+                    }
+                    emitProgress(processedCount)
                     continue
                 }
+                if (row.type !in 1..2) {
+                    processedCount++
+                    deferred++
+                    deferredConflict++
+                    deferredIds.add(row.id)
+                    emitProgress(processedCount)
+                    continue
+                }
+
+                // Restore identical duplicate groups safely when the restore
+                // started from a proven empty SMS store and every visible copy
+                // belongs to this work item's journal.
+                if (group.size > 1 && emptyBaselineProven && group.all { it.type != null && it.type in 1..2 }) {
+                    handledDuplicateKeys.add(row.key)
+                    val backupIds = group.map { it.id }
+                    val groupById = group.associateBy { it.id }
+                    val localCandidates = database.messageDao().restoreCandidates(row.key.address, row.key.body, row.key.date)
+                    if (localCandidates.any {
+                            it.deletedAt != null || it.systemMmsId != null || it.mmsStatus != null ||
+                                it.mmsRecipients != null || it.attachmentKinds != null
+                        }) {
+                        val isDeleted = localCandidates.any { it.deletedAt != null }
+                        for (dup in group) {
+                            processedCount++
+                            deferred++
+                            deferredIds.add(dup.id)
+                            if (isDeleted) deferredDeleted++ else deferredConflict++
+                            emitProgress(processedCount)
+                        }
+                        continue
+                    }
+
+                    var groupComplete = false
+                    var groupReview = false
+                    while (!groupComplete && !groupReview) {
+                        val liveRows = snapshotReader.read(listOf(row.key))
+                        val exactLive = liveRows.filter { it.key == row.key }
+                        val hasCrossAddressCollision = liveRows.any { it.key != row.key }
+                        val recorded = backupIds.mapNotNull { id ->
+                            journal.entry(work, id)?.let {
+                                SmsDuplicateGroupPolicy.JournalItem(id, toPolicyPhase(it.phase), it.providerId)
+                            }
+                        }
+                        val decision =
+                            if (hasCrossAddressCollision) {
+                                SmsDuplicateGroupPolicy.Decision.Review
+                            } else {
+                                SmsDuplicateGroupPolicy.decide(
+                                    backupIds = backupIds,
+                                    providerIds = exactLive.map { it.id },
+                                    recorded = recorded,
+                                    emptyBaselineProven = true,
+                                )
+                            }
+                        when (decision) {
+                            is SmsDuplicateGroupPolicy.Decision.InsertNext -> {
+                                val dupRow = groupById.getValue(decision.backupId)
+                                val dupMsg = byId.getValue(decision.backupId)
+                                val applied = applier.insertJournaledDuplicate(
+                                    work, dupRow, dupMsg.isRead, dupMsg.sourceDateSent,
+                                )
+                                when (applied) {
+                                    is SmsProviderRestoreApplier.Result.Applied -> {
+                                        val verified = snapshotReader.read(listOf(dupRow.key))
+                                            .firstOrNull { it.id == applied.providerId && it.key == dupRow.key && it.type == applied.type }
+                                            ?: return@withRestore outcome(needsReview = true)
+                                        val linkSub = if (verified.subscriptionId != null) {
+                                            providerAssignedSim++
+                                            null
+                                        } else {
+                                            null
+                                        }
+                                        when (val local = linker.link(
+                                            dupMsg, applied.providerId, applied.type, verified.threadId, linkSub,
+                                            allowDuplicateProviderRow = true,
+                                        )) {
+                                            is RoomSmsRestoreLinker.Result.Linked -> {
+                                                journal.markLinked(work, decision.backupId)
+                                                targetIds[decision.backupId] = local.localId
+                                                linked++
+                                                if (applied.insertedNow) inserted++
+                                                processedCount++
+                                                emitProgress(processedCount)
+                                            }
+                                            RoomSmsRestoreLinker.Result.ReviewRequired ->
+                                                return@withRestore outcome(needsReview = true)
+                                        }
+                                    }
+                                    else -> return@withRestore outcome(needsReview = true)
+                                }
+                            }
+                            is SmsDuplicateGroupPolicy.Decision.ResumeLink -> {
+                                val dupRow = groupById.getValue(decision.backupId)
+                                val dupMsg = byId.getValue(decision.backupId)
+                                val verified = exactLive.firstOrNull { it.id == decision.providerId && it.type == dupRow.type }
+                                    ?: return@withRestore outcome(needsReview = true)
+                                if (verified.subscriptionId != null) providerAssignedSim++
+                                when (val local = linker.link(
+                                    dupMsg, decision.providerId, checkNotNull(dupRow.type), verified.threadId, null,
+                                    allowDuplicateProviderRow = true,
+                                )) {
+                                    is RoomSmsRestoreLinker.Result.Linked -> {
+                                        journal.markLinked(work, decision.backupId)
+                                        targetIds[decision.backupId] = local.localId
+                                        linked++
+                                        processedCount++
+                                        emitProgress(processedCount)
+                                    }
+                                    RoomSmsRestoreLinker.Result.ReviewRequired ->
+                                        return@withRestore outcome(needsReview = true)
+                                }
+                            }
+                            SmsDuplicateGroupPolicy.Decision.Complete -> {
+                                // Ensure retry callers also receive targetIds for already-LINKED group rows.
+                                for (dup in group) {
+                                    if (dup.id in targetIds) continue
+                                    val entry = journal.entry(work, dup.id) ?: continue
+                                    val pid = entry.providerId ?: continue
+                                    val verified = exactLive.firstOrNull { it.id == pid && it.type == dup.type }
+                                        ?: return@withRestore outcome(needsReview = true)
+                                    if (verified.subscriptionId != null) providerAssignedSim++
+                                    when (val local = linker.link(
+                                        byId.getValue(dup.id), pid, checkNotNull(dup.type), verified.threadId, null,
+                                        allowDuplicateProviderRow = true,
+                                    )) {
+                                        is RoomSmsRestoreLinker.Result.Linked -> {
+                                            targetIds[dup.id] = local.localId
+                                            linked++
+                                            processedCount++
+                                            emitProgress(processedCount)
+                                        }
+                                        RoomSmsRestoreLinker.Result.ReviewRequired ->
+                                            return@withRestore outcome(needsReview = true)
+                                    }
+                                }
+                                groupComplete = true
+                            }
+                            SmsDuplicateGroupPolicy.Decision.Review -> {
+                                if (recorded.any { it.phase == SmsDuplicateGroupPolicy.Phase.PENDING }) {
+                                    return@withRestore outcome(needsReview = true)
+                                }
+                                for (dup in group) {
+                                    if (dup.id in targetIds) continue
+                                    processedCount++
+                                    deferred++
+                                    deferredDuplicate++
+                                    deferredIds.add(dup.id)
+                                    emitProgress(processedCount)
+                                }
+                                groupReview = true
+                            }
+                        }
+                    }
+                    continue
+                }
+
+                processedCount++
+                val processed = processedCount
+                val message = byId.getValue(row.id)
                 // Check local tombstones and collisions before any provider write.
                 // Defer the conflicting row so one deleted/MMS/duplicate message
                 // never aborts a full restore of thousands of other messages.

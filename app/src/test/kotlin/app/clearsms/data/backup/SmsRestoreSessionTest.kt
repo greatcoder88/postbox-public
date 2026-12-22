@@ -54,36 +54,57 @@ class SmsRestoreSessionTest {
         val messages = listOf(backup(100, 1000, 1), backup(101, 2000, 2), backup(102, 3000, null))
         val session = SmsRestoreSession(context, db, journal)
         val first = session.apply(work, messages)
-        assertThat(first.linked).isEqualTo(2)
+        assertThat(first.linked).isEqualTo(3)
         assertThat(first.inserted).isEqualTo(1)
-        assertThat(first.deferred).isEqualTo(1)
-        assertThat(first.unknownDirection).isEqualTo(1)
-        assertThat(first.deferredBackupIds).containsExactly(102L)
+        assertThat(first.roomOnly).isEqualTo(1)
+        assertThat(first.deferred).isEqualTo(0)
         assertThat(first.unfinishedJournalRows).isEmpty()
         assertThat(first.needsReview).isFalse()
+        // Provider only has existing (100) + restored sent (101); PostBox-only row (102) stays out of provider.
         assertThat(RestoreApplierProvider.rows).hasSize(2)
         val sent = db.messageDao().getById(first.localIds.getValue(101))!!
         assertThat(sent.isOutgoing).isTrue()
         assertThat(sent.subscriptionId).isNull()
+        val roomOnlyRow = db.messageDao().getById(first.localIds.getValue(102))!!
+        assertThat(roomOnlyRow.systemSmsId).isNull()
+        assertThat(roomOnlyRow.subscriptionId).isNull()
         val second = session.apply(work, messages)
-        assertThat(second.linked).isEqualTo(2)
+        assertThat(second.linked).isEqualTo(3)
         assertThat(second.inserted).isEqualTo(0)
-        assertThat(second.deferred).isEqualTo(1)
+        assertThat(second.roomOnly).isEqualTo(1)
+        assertThat(second.deferred).isEqualTo(0)
         assertThat(RestoreApplierProvider.rows).hasSize(2)
-        assertThat(db.messageDao().getAll()).hasSize(2)
+        assertThat(db.messageDao().getAll()).hasSize(3)
     }
 
-    @Test fun ambiguousDuplicateBackupRowsAreNotWritten() = runBlocking {
-        val result = SmsRestoreSession(context, db, journal).apply(
-            work, listOf(backup(100, 1000, 1), backup(101, 1000, 1)),
-        )
-        assertThat(result.deferred).isEqualTo(2)
-        assertThat(result.deferredDuplicate).isEqualTo(2)
-        assertThat(result.deferredDeleted).isEqualTo(0)
-        assertThat(result.deferredConflict).isEqualTo(0)
-        assertThat(result.linked).isEqualTo(0)
-        assertThat(RestoreApplierProvider.rows).isEmpty()
-        assertThat(db.messageDao().getAll()).isEmpty()
+    @Test fun duplicateBackupRowsRestoreOnEmptyStoreAndSkipWhenUnownedRowExists() = runBlocking {
+        val dupMessages = listOf(backup(100, 1000, 1), backup(101, 1000, 1))
+        val session = SmsRestoreSession(context, db, journal)
+        val first = session.apply(work, dupMessages)
+        assertThat(first.needsReview).isFalse()
+        assertThat(first.linked).isEqualTo(2)
+        assertThat(first.inserted).isEqualTo(2)
+        assertThat(first.deferred).isEqualTo(0)
+        assertThat(RestoreApplierProvider.rows).hasSize(2)
+        assertThat(db.messageDao().getAll()).hasSize(2)
+
+        // Repeat with the same work id does not duplicate provider or Room rows.
+        val retry = session.apply(work, dupMessages)
+        assertThat(retry.needsReview).isFalse()
+        assertThat(retry.linked).isEqualTo(2)
+        assertThat(retry.inserted).isEqualTo(0)
+        assertThat(RestoreApplierProvider.rows).hasSize(2)
+        assertThat(db.messageDao().getAll()).hasSize(2)
+
+        // A fresh work item seeing already-existing provider rows defers duplicates safely.
+        val otherWork = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val secondWork = session.apply(otherWork, dupMessages)
+        assertThat(secondWork.needsReview).isFalse()
+        assertThat(secondWork.deferred).isEqualTo(2)
+        assertThat(secondWork.deferredDuplicate).isEqualTo(2)
+        assertThat(secondWork.linked).isEqualTo(0)
+        assertThat(RestoreApplierProvider.rows).hasSize(2)
+        assertThat(db.messageDao().getAll()).hasSize(2)
     }
 
     @Test fun deletedLocalMessageIsNotInsertedIntoProvider() = runBlocking {

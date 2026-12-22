@@ -183,24 +183,27 @@ class DriveSmsRestoreFlowTest {
         val firstResult = worker(firstId).doWork()
         assertThat(firstResult).isInstanceOf(ListenableWorker.Result.Success::class.java)
         val data = (firstResult as ListenableWorker.Result.Success).outputData
-        assertThat(data.getInt(DriveRestoreWorker.KEY_MESSAGES, -1)).isEqualTo(2)
+        assertThat(data.getInt(DriveRestoreWorker.KEY_MESSAGES, -1)).isEqualTo(3)
         assertThat(data.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, -1)).isEqualTo(2)
-        assertThat(data.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, -1)).isEqualTo(1)
-        assertThat(data.getInt(DriveRestoreWorker.KEY_UNKNOWN_DIRECTION, -1)).isEqualTo(1)
+        assertThat(data.getInt(DriveRestoreWorker.KEY_ROOM_ONLY, -1)).isEqualTo(1)
+        assertThat(data.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, -1)).isEqualTo(0)
         assertThat(data.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, true)).isFalse()
 
-        // Provider contains existing newer SMS + 2 verified restored SMS (never the unknown-direction row).
+        // Provider contains existing newer SMS + 2 verified restored SMS (never the PostBox-only row).
         assertThat(RestoreApplierProvider.rows).hasSize(3)
-        // Room still contains the newer message plus the 2 linked SMS with no guessed SIM.
+        // Room contains the newer message + 2 linked SMS + 1 PostBox-only row with no guessed SIM.
         val allMessages = db.messageDao().getAll()
-        assertThat(allMessages).hasSize(3)
+        assertThat(allMessages).hasSize(4)
         assertThat(allMessages.any { it.id == newerLocalId }).isTrue()
         val bankMsg = allMessages.single { it.sender == "BANK" }
         val friendMsg = allMessages.single { it.sender == "FRIEND" }
+        val legacyMsg = allMessages.single { it.sender == "LEGACY" }
         assertThat(bankMsg.isOutgoing).isFalse()
         assertThat(bankMsg.subscriptionId).isNull()
         assertThat(friendMsg.isOutgoing).isTrue()
         assertThat(friendMsg.subscriptionId).isNull()
+        assertThat(legacyMsg.systemSmsId).isNull()
+        assertThat(legacyMsg.subscriptionId).isNull()
 
         // Transactions and reminders are remapped to the new Room message/account IDs.
         val account = db.accountDao().getAll().single()
@@ -219,7 +222,7 @@ class DriveSmsRestoreFlowTest {
         val secondData = (secondResult as ListenableWorker.Result.Success).outputData
         assertThat(secondData.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, -1)).isEqualTo(0)
         assertThat(RestoreApplierProvider.rows).hasSize(3)
-        assertThat(db.messageDao().getAll()).hasSize(3)
+        assertThat(db.messageDao().getAll()).hasSize(4)
         assertThat(db.transactionDao().getAll()).hasSize(1)
         assertThat(db.reminderDao().getAll()).hasSize(1)
     }
@@ -239,10 +242,11 @@ class DriveSmsRestoreFlowTest {
         assertThat(result).isInstanceOf(ListenableWorker.Result.Success::class.java)
         val data = (result as ListenableWorker.Result.Success).outputData
         assertThat(data.getBoolean(DriveRestoreWorker.KEY_NEEDS_REVIEW, true)).isFalse()
-        assertThat(data.getInt(DriveRestoreWorker.KEY_MESSAGES, -1)).isEqualTo(2)
+        assertThat(data.getInt(DriveRestoreWorker.KEY_MESSAGES, -1)).isEqualTo(3)
         assertThat(data.getInt(DriveRestoreWorker.KEY_PROVIDER_INSERTED, -1)).isEqualTo(2)
+        assertThat(data.getInt(DriveRestoreWorker.KEY_ROOM_ONLY, -1)).isEqualTo(1)
         assertThat(data.getInt(DriveRestoreWorker.KEY_PROVIDER_ASSIGNED_SIM, -1)).isEqualTo(2)
-        assertThat(data.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, -1)).isEqualTo(1)
+        assertThat(data.getInt(DriveRestoreWorker.KEY_SMS_DEFERRED, -1)).isEqualTo(0)
         assertThat(db.messageDao().getAll().all { it.subscriptionId == null }).isTrue()
         assertThat(repo.theme.first()).isEqualTo(ThemeMode.DARK)
         val safety = context.getSharedPreferences(DriveBackupService.RESTORE_SAFETY_PREFS, Context.MODE_PRIVATE)
