@@ -13,7 +13,12 @@ import java.util.UUID;
 
 /** Low-level Drive v3 transport. The caller obtains fresh scoped tokens and coordinates backups. */
 public final class DriveHttpTransport {
+    public interface ProgressListener {
+        void onProgress(long transferred, long total);
+    }
+
     private static final int RESPONSE_LIMIT = 1024 * 1024;
+    private static final long PROGRESS_STEP_BYTES = 64L * 1024L;
     private final String apiBase;
     private final String uploadBase;
 
@@ -53,6 +58,11 @@ public final class DriveHttpTransport {
 
     /** Upload a file without buffering its contents on the heap. */
     public String uploadCandidate(String token, File archive) throws IOException {
+        return uploadCandidate(token, archive, null);
+    }
+
+    /** Upload a file without buffering its contents on the heap, reporting transferred bytes. */
+    public String uploadCandidate(String token, File archive, ProgressListener progress) throws IOException {
         if (archive == null || !archive.isFile() || archive.length() == 0) throw new IOException("Empty backup");
         String boundary = "clearsms_" + UUID.randomUUID().toString().replace("-", "");
         String meta = "{\"name\":\"clearsms-backup.zip\",\"parents\":[\"appDataFolder\"]}";
@@ -65,10 +75,19 @@ public final class DriveHttpTransport {
             conn.setRequestMethod("POST"); conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "multipart/related; boundary=" + boundary);
             conn.setFixedLengthStreamingMode((long) prefix.length + length + suffix.length);
+            if (progress != null) progress.onProgress(0L, length);
             try (InputStream in = new FileInputStream(archive); OutputStream out = conn.getOutputStream()) {
                 out.write(prefix);
-                byte[] buffer = new byte[8192]; int n; long count = 0;
-                while ((n = in.read(buffer)) != -1) { count += n; if (count > length) throw new IOException("Backup changed during upload"); out.write(buffer, 0, n); }
+                byte[] buffer = new byte[8192]; int n; long count = 0; long lastReported = 0;
+                while ((n = in.read(buffer)) != -1) {
+                    count += n;
+                    if (count > length) throw new IOException("Backup changed during upload");
+                    out.write(buffer, 0, n);
+                    if (progress != null && (count - lastReported >= PROGRESS_STEP_BYTES || count == length)) {
+                        lastReported = count;
+                        progress.onProgress(count, length);
+                    }
+                }
                 if (count != length) throw new IOException("Backup changed during upload");
                 out.write(suffix);
             }

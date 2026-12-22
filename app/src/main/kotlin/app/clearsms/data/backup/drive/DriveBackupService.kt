@@ -231,6 +231,7 @@ class DriveBackupService @Inject constructor(
         now: Long = System.currentTimeMillis(),
         onStage: suspend (String) -> Unit = {},
         onProgress: suspend (processed: Int, total: Int) -> Unit = { _, _ -> },
+        onUploadProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): DriveBackupCoordinator.Outcome = uploadLock.withLock {
         if (context.getSharedPreferences(RESTORE_SAFETY_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_RESTORE_UNFINISHED, false)) throw RecoveryRequiredException()
         onStage("preparing")
@@ -263,7 +264,9 @@ class DriveBackupService @Inject constructor(
             archive.inputStream().buffered().use { DriveBackupArchive.verify(it) }
             onStage("uploading")
             val store = DriveJsonStore(DriveHttpTransport(), token)
-            DriveBackupCoordinator(store).publish(archive)
+            DriveBackupCoordinator(store).publish(archive) { uploaded, total ->
+                onUploadProgress(uploaded, total)
+            }
         } finally {
             temporary.deleteRecursively()
         }

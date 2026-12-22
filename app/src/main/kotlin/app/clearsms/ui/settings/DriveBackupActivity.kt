@@ -182,9 +182,13 @@ class DriveBackupActivity : ComponentActivity() {
     private var restoreProgressSkipped by mutableStateOf(0)
     private var backupProgressCurrent by mutableStateOf(0)
     private var backupProgressTotal by mutableStateOf(0)
+    private var backupBytesCurrent by mutableStateOf(0L)
+    private var backupBytesTotal by mutableStateOf(0L)
     private var backupUploading by mutableStateOf(false)
     private var automaticProgressCurrent by mutableStateOf(0)
     private var automaticProgressTotal by mutableStateOf(0)
+    private var automaticBytesCurrent by mutableStateOf(0L)
+    private var automaticBytesTotal by mutableStateOf(0L)
     private var restoreNeedsRecovery by mutableStateOf(false)
     private var restoreAuthPending by mutableStateOf(false)
     private var scheduleStatus by mutableStateOf("")
@@ -268,6 +272,8 @@ class DriveBackupActivity : ComponentActivity() {
                 backupUploading = work.state == WorkInfo.State.RUNNING && rawStage == "uploading"
                 backupProgressCurrent = if (work.state == WorkInfo.State.RUNNING && rawStage == "preparing") work.progress.getInt(DriveBackupWorker.KEY_PROGRESS_CURRENT, 0) else 0
                 backupProgressTotal = if (work.state == WorkInfo.State.RUNNING && rawStage == "preparing") work.progress.getInt(DriveBackupWorker.KEY_PROGRESS_TOTAL, 0) else 0
+                backupBytesCurrent = if (backupUploading) work.progress.getLong(DriveBackupWorker.KEY_BYTES_CURRENT, 0L) else 0L
+                backupBytesTotal = if (backupUploading) work.progress.getLong(DriveBackupWorker.KEY_BYTES_TOTAL, 0L) else 0L
                 backupStage = when {
                     work.state == WorkInfo.State.ENQUEUED || work.state == WorkInfo.State.BLOCKED -> getString(R.string.drive_stage_waiting)
                     work.state == WorkInfo.State.RUNNING -> when (rawStage) {
@@ -298,6 +304,8 @@ class DriveBackupActivity : ComponentActivity() {
                     val rawAutoStage = work?.progress?.getString(DriveBackupWorker.KEY_STAGE)
                     automaticProgressCurrent = if (rawAutoStage == "preparing") work?.progress?.getInt(DriveBackupWorker.KEY_PROGRESS_CURRENT, 0) ?: 0 else 0
                     automaticProgressTotal = if (rawAutoStage == "preparing") work?.progress?.getInt(DriveBackupWorker.KEY_PROGRESS_TOTAL, 0) ?: 0 else 0
+                    automaticBytesCurrent = if (rawAutoStage == "uploading") work?.progress?.getLong(DriveBackupWorker.KEY_BYTES_CURRENT, 0L) ?: 0L else 0L
+                    automaticBytesTotal = if (rawAutoStage == "uploading") work?.progress?.getLong(DriveBackupWorker.KEY_BYTES_TOTAL, 0L) ?: 0L else 0L
                     automaticStage = when (rawAutoStage) {
                         "connecting" -> getString(R.string.drive_stage_connecting)
                         "preparing" -> getString(R.string.drive_progress_backup_preparing)
@@ -307,6 +315,8 @@ class DriveBackupActivity : ComponentActivity() {
                 } else if (!backupRunning) {
                     automaticProgressCurrent = 0
                     automaticProgressTotal = 0
+                    automaticBytesCurrent = 0L
+                    automaticBytesTotal = 0L
                     lastBackup = prefs.getLong(DriveBackupWorker.KEY_LAST_SUCCESS, 0L)
                     connected = prefs.getBoolean("connected", false)
                     status = if (restoreNeedsRecovery) getString(R.string.drive_restore_blocked_backup) else when (prefs.getString(DriveBackupWorker.KEY_LAST_ERROR, "")) {
@@ -531,15 +541,26 @@ class DriveBackupActivity : ComponentActivity() {
                                         val isBackupActive = backupRunning || automaticRunning || (busy && !restoreBusy && !restoreAuthPending && !scheduleAuthPending && !accountFeedbackActive)
                                         val backupMessage = if (backupRunning) backupStage else if (automaticRunning) automaticStage else if (isBackupActive) busyLabel else if (!connected && status == getString(R.string.drive_backup_ready)) "" else status
                                         if (isBackupActive) {
-                                            val cur = if (backupRunning) backupProgressCurrent else if (automaticRunning) automaticProgressCurrent else 0
-                                            val tot = if (backupRunning) backupProgressTotal else if (automaticRunning) automaticProgressTotal else 0
+                                            val curBytes = if (backupRunning) backupBytesCurrent else if (automaticRunning) automaticBytesCurrent else 0L
+                                            val totBytes = if (backupRunning) backupBytesTotal else if (automaticRunning) automaticBytesTotal else 0L
+                                            val uploadingBytes = totBytes > 0L
+                                            val cur = if (uploadingBytes) ((curBytes * 100L) / totBytes).toInt().coerceIn(0, 100) else if (backupRunning) backupProgressCurrent else if (automaticRunning) automaticProgressCurrent else 0
+                                            val tot = if (uploadingBytes) 100 else if (backupRunning) backupProgressTotal else if (automaticRunning) automaticProgressTotal else 0
                                             val numberFormat = NumberFormat.getIntegerInstance()
-                                            val countLine = if (tot > 0) stringResource(R.string.drive_progress_messages_count, numberFormat.format(cur), numberFormat.format(tot)) else null
+                                            val detailLine = when {
+                                                uploadingBytes -> stringResource(
+                                                    R.string.drive_progress_bytes_count,
+                                                    android.text.format.Formatter.formatShortFileSize(this@DriveBackupActivity, curBytes),
+                                                    android.text.format.Formatter.formatShortFileSize(this@DriveBackupActivity, totBytes),
+                                                )
+                                                tot > 0 -> stringResource(R.string.drive_progress_messages_count, numberFormat.format(cur), numberFormat.format(tot))
+                                                else -> null
+                                            }
                                             DriveProgressCard(
                                                 title = backupMessage.ifBlank { stringResource(R.string.drive_stage_starting) },
                                                 current = cur,
                                                 total = tot,
-                                                primaryDetail = countLine,
+                                                primaryDetail = detailLine,
                                                 secondaryDetail = null,
                                                 footnote = if (backupRunning || automaticRunning) stringResource(R.string.drive_progress_leave_note) else null,
                                             )

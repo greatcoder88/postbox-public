@@ -13,6 +13,7 @@ public final class DriveBackupCoordinator {
     public interface Store {
         RemoteFile upload(byte[] archive) throws IOException;
         default RemoteFile upload(File archive) throws IOException { throw new IOException("File uploads unsupported"); }
+        default RemoteFile upload(File archive, DriveHttpTransport.ProgressListener progress) throws IOException { return upload(archive); }
         List<RemoteFile> list() throws IOException;
         void delete(String id) throws IOException;
     }
@@ -36,10 +37,13 @@ public final class DriveBackupCoordinator {
         return confirmAndPrune(candidate, archive.length, sha256(archive));
     }
     public Outcome publish(File archive) throws IOException {
+        return publish(archive, null);
+    }
+    public Outcome publish(File archive, DriveHttpTransport.ProgressListener progress) throws IOException {
         if (archive==null || !archive.isFile() || archive.length()==0) throw new IOException("Empty backup");
         long length=archive.length();
         String checksum=sha256(archive);
-        RemoteFile candidate=store.upload(archive);
+        RemoteFile candidate=store.upload(archive, progress);
         return confirmAndPrune(candidate, length, checksum);
     }
     private Outcome confirmAndPrune(RemoteFile candidate, long expectedSize, String expectedSha) throws IOException {

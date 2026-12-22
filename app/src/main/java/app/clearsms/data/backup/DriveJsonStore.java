@@ -27,7 +27,10 @@ public final class DriveJsonStore implements DriveBackupCoordinator.Store {
         catch (JSONException e) { throw new IOException("Invalid Drive upload response", e); }
     }
     @Override public DriveBackupCoordinator.RemoteFile upload(File archive) throws IOException {
-        try { return parse(new JSONObject(transport.uploadCandidate(token, archive))); }
+        return upload(archive, null);
+    }
+    @Override public DriveBackupCoordinator.RemoteFile upload(File archive, DriveHttpTransport.ProgressListener progress) throws IOException {
+        try { return parse(new JSONObject(transport.uploadCandidate(token, archive, progress))); }
         catch (JSONException e) { throw new IOException("Invalid Drive upload response", e); }
     }
     @Override public List<DriveBackupCoordinator.RemoteFile> list() throws IOException {

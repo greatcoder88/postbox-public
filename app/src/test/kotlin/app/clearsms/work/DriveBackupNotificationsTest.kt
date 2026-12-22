@@ -50,4 +50,16 @@ class DriveBackupNotificationsTest {
             .isEqualTo(NotificationManager.IMPORTANCE_LOW)
     }
 
+    @Test fun `determinate progress notification displays max progress and detail text`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val id = UUID.randomUUID()
+        val info = DriveBackupNotifications.create(
+            context, id, "uploading", current = 42, total = 100, detail = "4.2 MB of 10.0 MB · 42%",
+        )
+        assertThat(info.notification.extras.getInt(Notification.EXTRA_PROGRESS_MAX)).isEqualTo(100)
+        assertThat(info.notification.extras.getInt(Notification.EXTRA_PROGRESS)).isEqualTo(42)
+        assertThat(info.notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)).isFalse()
+        assertThat(info.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            .isEqualTo("4.2 MB of 10.0 MB · 42%")
+    }
 }

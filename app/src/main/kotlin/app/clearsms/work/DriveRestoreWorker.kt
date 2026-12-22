@@ -63,6 +63,8 @@ class DriveRestoreWorker @AssistedInject constructor(
                 if (unfinished && !requestedRecovery) throw IOException("Recover the interrupted restore before starting another")
                 val preserve = unfinished || requestedRecovery
                 val useSmsProvider = !preserve && DefaultSmsAppHelper.isDefaultSmsApp(context)
+                val numberFormat = java.text.NumberFormat.getIntegerInstance()
+                var lastNotifPercent = -1
                 val outcome = backup.restore(preview, preserveRecovery = preserve, workId = id, restoreSmsProvider = useSmsProvider, onProgress = { progress ->
                     setProgress(workDataOf(
                         KEY_STAGE to "restoring",
@@ -71,6 +73,22 @@ class DriveRestoreWorker @AssistedInject constructor(
                         KEY_PROVIDER_INSERTED to progress.inserted,
                         KEY_SMS_DEFERRED to progress.deferred,
                     ))
+                    if (progress.total > 0) {
+                        val pct = ((progress.processed.toLong() * 100L) / progress.total.toLong()).toInt().coerceIn(0, 100)
+                        if (pct != lastNotifPercent && (pct == 0 || pct == 100 || pct - lastNotifPercent >= 2)) {
+                            lastNotifPercent = pct
+                            val detail = context.getString(
+                                app.clearsms.R.string.drive_progress_notif_detail,
+                                context.getString(
+                                    app.clearsms.R.string.drive_progress_messages_count,
+                                    numberFormat.format(progress.processed),
+                                    numberFormat.format(progress.total),
+                                ),
+                                pct,
+                            )
+                            DriveBackupNotifications.updateProgress(context, id, "restoring", progress.processed, progress.total, detail)
+                        }
+                    }
                 }, afterImport = { finished ->
                     if (!safety.edit().putBoolean(DriveBackupService.KEY_RESTORE_UNFINISHED, false)
                         .remove("unfinished_id")
