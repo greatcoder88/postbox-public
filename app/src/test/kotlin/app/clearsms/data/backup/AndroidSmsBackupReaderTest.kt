@@ -11,6 +11,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.clearsms.data.db.ClearSmsDatabase
 import app.clearsms.data.db.MessageEntity
+import app.clearsms.data.db.MmsStatus
 import app.clearsms.domain.model.Category
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
@@ -221,8 +222,8 @@ class AndroidSmsBackupReaderTest {
         db.messageDao().insert(
             MessageEntity(
                 id = 0, threadId = 1, sender = "BANK", normalizedSender = "BANK",
-                body = "Alert 2", timestamp = 11_000L, category = Category.PROMOTIONS,
-                systemSmsId = null, systemMmsId = 77L, mmsStatus = "RECEIVED",
+                body = "Alert 2", timestamp = 11_000L, category = Category.PROMOTIONAL,
+                systemSmsId = null, systemMmsId = 77L, mmsStatus = MmsStatus.DOWNLOADED,
             ),
         )
 
@@ -256,6 +257,27 @@ class AndroidSmsBackupReaderTest {
             assertThat(doc.messages.single { it.body == "Still unread" }.isRead).isFalse()
         } finally {
             BackupReaderProvider.rejectOptionalColumns = false
+        }
+    }
+
+    @Test
+    fun nullReadColumnValueFailsClosedInsteadOfBecomingUnread() {
+        BackupReaderProvider.rows.add(
+            ContentValues().apply {
+                put(Telephony.Sms._ID, 60L)
+                put(Telephony.Sms.ADDRESS, "ALICE")
+                put(Telephony.Sms.BODY, "Missing read status")
+                put(Telephony.Sms.DATE, 14_000L)
+                put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_INBOX)
+                putNull(Telephony.Sms.READ)
+            },
+        )
+
+        assertThrows(java.io.IOException::class.java) {
+            runBlocking {
+                BackupManager(db, json, context = context)
+                    .exportTo(ByteArrayOutputStream(), preferAndroidSmsSource = true)
+            }
         }
     }
 }

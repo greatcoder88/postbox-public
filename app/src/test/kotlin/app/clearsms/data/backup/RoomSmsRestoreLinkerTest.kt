@@ -107,7 +107,7 @@ class RoomSmsRestoreLinkerTest {
             current(body = "synthetic-unlinked", systemId = null).copy(category = Category.IMPORTANT),
         )
         val recategorizedLinked = backup.copy(category = Category.OTP.name)
-        val recategorizedUnlinked = backup.copy(id = 2, body = "synthetic-unlinked", category = Category.PROMOTIONS.name)
+        val recategorizedUnlinked = backup.copy(id = 2, body = "synthetic-unlinked", category = Category.PROMOTIONAL.name)
 
         assertThat(linker.link(recategorizedLinked, providerId = 50, providerType = 2))
             .isEqualTo(RoomSmsRestoreLinker.Result.Linked(linkedId, false))

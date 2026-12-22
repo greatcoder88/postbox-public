@@ -118,14 +118,14 @@ internal class AndroidSmsBackupReader(private val context: Context) {
                             }
                             if (id > lastSeenId) lastSeenId = id
                             if (it.isNull(addrIdx) || it.isNull(bodyIdx) ||
-                                it.isNull(dateIdx) || it.isNull(typeIdx)) {
+                                it.isNull(dateIdx) || it.isNull(typeIdx) || it.isNull(readIdx)) {
                                 throw IOException("Android SMS store returned incomplete SMS data")
                             }
                             val type = it.getInt(typeIdx)
                             if (type != Telephony.Sms.MESSAGE_TYPE_INBOX && type != Telephony.Sms.MESSAGE_TYPE_SENT) {
                                 continue
                             }
-                            val read = readIdx >= 0 && !it.isNull(readIdx) && it.getInt(readIdx) == 1
+                            val read = it.getInt(readIdx) == 1
                             val sub: Int? = if (subIdx >= 0 && !it.isNull(subIdx)) {
                                 it.getInt(subIdx).takeIf { v -> v >= 0 }
                             } else {
