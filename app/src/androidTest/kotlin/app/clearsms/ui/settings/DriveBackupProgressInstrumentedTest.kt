@@ -176,6 +176,8 @@ class DriveBackupProgressInstrumentedTest {
             ),
         )
         ActivityScenario.launch(DriveBackupActivity::class.java).use {
+            waitForTextOnScreen(context.getString(R.string.drive_ux_restore_running))
+            clickNodeWithText(context.getString(R.string.drive_b_restore))
             waitForTextOnScreen(context.getString(R.string.drive_stage_restoring_background))
             waitForTextOnScreen("40%")
         }
@@ -191,9 +193,42 @@ class DriveBackupProgressInstrumentedTest {
             ),
         )
         ActivityScenario.launch(DriveBackupActivity::class.java).use {
+            waitForTextOnScreen(context.getString(R.string.drive_ux_restore_running))
+            clickNodeWithText(context.getString(R.string.drive_b_restore))
             waitForTextOnScreen(context.getString(R.string.drive_stage_restoring_background))
             waitForTextOnScreen("80%")
         }
+    }
+
+    private fun clickNodeWithText(label: String, timeoutMs: Long = 10_000L) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+            if (root != null) {
+                val target = findNodeWithText(root, label)
+                if (target != null && clickSelfOrParent(target)) return
+            }
+            SystemClock.sleep(150L)
+        }
+        error("Could not click node with text: $label")
+    }
+
+    private fun findNodeWithText(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (node.text?.toString() == label || node.contentDescription?.toString() == label) return node
+        for (i in 0 until node.childCount) {
+            findNodeWithText(node.getChild(i), label)?.let { return it }
+        }
+        return null
+    }
+
+    private fun clickSelfOrParent(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        while (current != null) {
+            if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            current = current.parent
+        }
+        return false
     }
 
     private fun waitForTextOnScreen(expected: String, timeoutMs: Long = 10_000L) {
