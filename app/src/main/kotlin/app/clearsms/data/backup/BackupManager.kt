@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import app.clearsms.data.db.ClearSmsDatabase
 import app.clearsms.data.db.ThreadRekeyer
+import app.clearsms.data.repository.SenderNormalizer
 import app.clearsms.data.rules.RuleSources
 import app.clearsms.data.rules.RulesRevision
 import app.clearsms.diagnostics.Diag
@@ -87,6 +88,7 @@ class BackupManager(
     suspend fun exportTo(
         output: OutputStream,
         otpCutoffMs: Long? = null,
+        preferAndroidSmsSource: Boolean = false,
     ) {
         // Keep a consistent database snapshot while streaming message pages.
         // Do not close the caller's stream.
@@ -94,6 +96,7 @@ class BackupManager(
         var messageCount = 0
         var transactionCount = 0
         var ruleCount = 0
+        val appContext = if (preferAndroidSmsSource) context else null
         database.withTransaction {
             fun <T> array(name: String, values: List<T>, serializer: KSerializer<T>) {
                 writer.write(",\"$name\":[")
@@ -104,21 +107,103 @@ class BackupManager(
                 writer.write("]")
             }
             writer.write("{\"formatVersion\":${BackupDocument.FORMAT_VERSION},\"createdAt\":${System.currentTimeMillis()},\"messages\":[")
-            var afterId: Long? = null
             var first = true
-            while (true) {
-                val page = database.messageDao().pageForBackup(afterId, 500)
-                if (page.isEmpty()) break
-                val smsMetadata = context?.let { SmsBackupMetadataLookup(it).lookup(page) }.orEmpty()
-                for (message in page) {
-                    // Deleted messages and expired OTPs must never be resurrected.
-                    if (message.deletedAt != null || (otpCutoffMs != null && message.category == Category.OTP && message.timestamp < otpCutoffMs)) continue
-                    if (!first) writer.write(",")
-                    writer.write(json.encodeToString(MessageBackup.serializer(), message.toBackup(smsMetadata[message.id])))
-                    first = false
-                    messageCount++
+            if (appContext != null) {
+                // Android-first backup: read every eligible sent/received SMS
+                // directly from Android's SMS store and attach PostBox metadata
+                // only when verified. PostBox-only rows are excluded from SMS.
+                var nextSyntheticId = (database.messageDao().pageForBackup(null, 1).firstOrNull()?.id ?: 0L)
+                var scanAfter: Long? = null
+                while (true) {
+                    val scan = database.messageDao().pageForBackup(scanAfter, 500)
+                    if (scan.isEmpty()) break
+                    for (m in scan) {
+                        if (m.id > nextSyntheticId) nextSyntheticId = m.id
+                    }
+                    scanAfter = scan.last().id
                 }
-                afterId = page.last().id
+                val usedRoomIds = mutableSetOf<Long>()
+                AndroidSmsBackupReader(appContext).forEachPage { page ->
+                    val linkedBySystemId = database.messageDao()
+                        .bySystemSmsIds(page.map { it.id })
+                        .associateBy { it.systemSmsId }
+                    for (providerRow in page) {
+                        val metadata = SmsBackupMetadataLookup.Metadata(
+                            type = providerRow.type,
+                            subscriptionId = providerRow.subscriptionId,
+                            dateSent = providerRow.dateSent,
+                        )
+                        // Primary match: verified systemSmsId (reused-_id guard).
+                        val direct = linkedBySystemId[providerRow.id]?.takeIf {
+                            it.sender == providerRow.address &&
+                                it.body == providerRow.body &&
+                                it.timestamp == providerRow.date &&
+                                it.id !in usedRoomIds
+                        }
+                        // Fallback match: unique unlinked Room row with exact key.
+                        val matched = direct ?: database.messageDao()
+                            .restoreCandidates(providerRow.address, providerRow.body, providerRow.date)
+                            .filter { it.systemSmsId == null && it.id !in usedRoomIds }
+                            .singleOrNull()
+                        if (matched != null) {
+                            usedRoomIds.add(matched.id)
+                            if (matched.deletedAt != null ||
+                                (otpCutoffMs != null && matched.category == Category.OTP && matched.timestamp < otpCutoffMs)
+                            ) {
+                                continue
+                            }
+                            if (!first) writer.write(",")
+                            writer.write(
+                                json.encodeToString(
+                                    MessageBackup.serializer(),
+                                    matched.toBackup(metadata).copy(isRead = providerRow.read),
+                                ),
+                            )
+                        } else {
+                            val syntheticId = ++nextSyntheticId
+                            if (!first) writer.write(",")
+                            writer.write(
+                                json.encodeToString(
+                                    MessageBackup.serializer(),
+                                    MessageBackup(
+                                        id = syntheticId,
+                                        threadId = providerRow.threadId ?: 0L,
+                                        sender = providerRow.address,
+                                        normalizedSender = SenderNormalizer.normalize(providerRow.address),
+                                        body = providerRow.body,
+                                        timestamp = providerRow.date,
+                                        isRead = providerRow.read,
+                                        isArchived = false,
+                                        category = Category.UNKNOWN.name,
+                                        smsType = providerRow.type,
+                                        sourceSubscriptionId = providerRow.subscriptionId,
+                                        sourceDateSent = providerRow.dateSent,
+                                        appOutgoingHint = providerRow.type == 2,
+                                        appSubscriptionIdHint = providerRow.subscriptionId,
+                                    ),
+                                ),
+                            )
+                        }
+                        first = false
+                        messageCount++
+                    }
+                }
+            } else {
+                var afterId: Long? = null
+                while (true) {
+                    val page = database.messageDao().pageForBackup(afterId, 500)
+                    if (page.isEmpty()) break
+                    val smsMetadata = context?.let { SmsBackupMetadataLookup(it).lookup(page) }.orEmpty()
+                    for (message in page) {
+                        // Deleted messages and expired OTPs must never be resurrected.
+                        if (message.deletedAt != null || (otpCutoffMs != null && message.category == Category.OTP && message.timestamp < otpCutoffMs)) continue
+                        if (!first) writer.write(",")
+                        writer.write(json.encodeToString(MessageBackup.serializer(), message.toBackup(smsMetadata[message.id])))
+                        first = false
+                        messageCount++
+                    }
+                    afterId = page.last().id
+                }
             }
             writer.write("]")
             array("accounts", database.accountDao().getAll().map { it.toBackup() }, AccountBackup.serializer())

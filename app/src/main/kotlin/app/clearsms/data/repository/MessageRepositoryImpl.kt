@@ -1352,11 +1352,19 @@ class MessageRepositoryImpl(
                 // insertAllIgnore would silently skip the newcomer (a
                 // permanently missing message in a catch-up import).
                 releaseReusedSystemIds(page)
+                val existingSystemIds =
+                    messageDao.bySystemSmsIds(page.map { it.systemSmsId })
+                        .mapNotNull { it.systemSmsId }
+                        .toHashSet()
                 val toInsert =
                     entities.map { entity ->
                         if (entity.deletedAt != null && !binEnabled) {
                             // Bin off: the row is dropped, never inserted.
-                            entity.systemSmsId?.let { droppedSystemIds += it }
+                            // Never delete a provider copy that is already linked
+                            // in Room (for example, right after a safe SMS restore).
+                            entity.systemSmsId
+                                ?.takeIf { it !in existingSystemIds }
+                                ?.let { droppedSystemIds += it }
                             null
                         } else {
                             entity

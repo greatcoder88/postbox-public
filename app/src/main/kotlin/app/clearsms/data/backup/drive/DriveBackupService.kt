@@ -244,7 +244,9 @@ class DriveBackupService @Inject constructor(
             val configuration = File(temporary, "settings.json")
             val archive = File(temporary, "backup.zip")
             val cutoff = OtpAutoDeleteWorker.cutoffFor(settings.otpAutoDeletePolicy.first(), now)
-            messages.outputStream().buffered().use { backupManager.exportTo(it, otpCutoffMs = cutoff) }
+            messages.outputStream().buffered().use {
+                backupManager.exportTo(it, otpCutoffMs = cutoff, preferAndroidSmsSource = true)
+            }
             configuration.outputStream().buffered().use { settingsBackupManager.exportTo(it) }
             archive.outputStream().buffered().use { DriveBackupArchive.write(it, messages, configuration) }
             // Verify the exact package before upload; never remove the old backup first.
