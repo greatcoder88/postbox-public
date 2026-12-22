@@ -916,11 +916,11 @@
     <string name="drive_ux_review_copy">Review safety copy</string>
     <string name="drive_review_drive_note">A safety copy is saved on this phone before restoring.</string>
     <string name="drive_review_recovery_note">Android SMS storage is unchanged.</string>
-    <string name="drive_ux_drive_warning">Replaces current PostBox data and settings. Android SMS storage is unchanged.</string>
+    <string name="drive_ux_drive_warning">Adds missing SMS to Android SMS storage and updates PostBox data and settings. Existing messages are kept.</string>
     <string name="drive_ux_recovery_warning">Replaces current PostBox data and settings with this copy. Changes since this copy was saved may be lost.</string>
     <string name="drive_ux_messages_restored">%1$d messages restored</string>
     <string name="drive_ux_settings_applied">%1$d settings applied</string>
-    <string name="drive_ux_saved_inside">Messages are saved in PostBox, not Android SMS storage.</string>
+    <string name="drive_ux_saved_inside">Eligible SMS are restored to Android SMS storage and PostBox.</string>
     <string name="drive_ux_restore_issues">%1$d items skipped; %2$d values used defaults.</string>
     <string name="drive_mock_back">Back</string>
     <string name="drive_mock_last_backup">Last backup</string>

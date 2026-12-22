@@ -1178,11 +1178,14 @@ private fun DriveProgressCard(
                     progress = { fraction },
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                 )
             } else {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    gapSize = 0.dp,
                 )
             }
             if (!primaryDetail.isNullOrBlank() || !secondaryDetail.isNullOrBlank()) {
