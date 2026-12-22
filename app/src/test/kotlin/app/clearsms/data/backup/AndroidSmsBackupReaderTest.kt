@@ -77,7 +77,7 @@ class AndroidSmsBackupReaderTest {
             MessageEntity(
                 id = 0, threadId = 1, sender = "HDFC", normalizedSender = "HDFC",
                 body = "Debited 500", timestamp = 1_000L, isRead = true, isArchived = true,
-                category = Category.TRANSACTION, systemSmsId = 1L,
+                category = Category.IMPORTANT, systemSmsId = 1L,
             ),
         )
         // Provider SMS 2: missing from PostBox Room completely.
@@ -123,7 +123,7 @@ class AndroidSmsBackupReaderTest {
 
         val bank = doc.messages.single { it.sender == "HDFC" }
         assertThat(bank.id).isEqualTo(matchedId)
-        assertThat(bank.category).isEqualTo(Category.TRANSACTION.name)
+        assertThat(bank.category).isEqualTo(Category.IMPORTANT.name)
         assertThat(bank.isArchived).isTrue()
         assertThat(bank.smsType).isEqualTo(1)
         assertThat(bank.sourceSubscriptionId).isEqualTo(2)
@@ -146,7 +146,7 @@ class AndroidSmsBackupReaderTest {
         db.messageDao().insert(
             MessageEntity(
                 id = 0, threadId = 1, sender = "OLDBANK", normalizedSender = "OLDBANK",
-                body = "Old message", timestamp = 1_000L, category = Category.TRANSACTION,
+                body = "Old message", timestamp = 1_000L, category = Category.IMPORTANT,
                 extractedOtp = "9999", systemSmsId = 10L,
             ),
         )
