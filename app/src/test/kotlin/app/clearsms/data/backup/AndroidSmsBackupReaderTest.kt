@@ -204,11 +204,66 @@ class AndroidSmsBackupReaderTest {
             }
         }
     }
+
+    @Test
+    fun deletedAndMmsUnlinkedRowsDoNotEnrichOrOmitAndroidSms() = runBlocking {
+        addProviderSms(40, "BANK", "Alert 1", 10_000L, Telephony.Sms.MESSAGE_TYPE_INBOX, read = 1)
+        addProviderSms(41, "BANK", "Alert 2", 11_000L, Telephony.Sms.MESSAGE_TYPE_INBOX, read = 0)
+        // Unlinked deleted Room row matching SMS 40 must neither enrich nor omit it.
+        db.messageDao().insert(
+            MessageEntity(
+                id = 0, threadId = 1, sender = "BANK", normalizedSender = "BANK",
+                body = "Alert 1", timestamp = 10_000L, category = Category.IMPORTANT,
+                extractedOtp = "9999", systemSmsId = null, deletedAt = 10_500L,
+            ),
+        )
+        // Unlinked MMS Room row matching SMS 41 must not enrich it.
+        db.messageDao().insert(
+            MessageEntity(
+                id = 0, threadId = 1, sender = "BANK", normalizedSender = "BANK",
+                body = "Alert 2", timestamp = 11_000L, category = Category.PROMOTIONS,
+                systemSmsId = null, systemMmsId = 77L, mmsStatus = "RECEIVED",
+            ),
+        )
+
+        val out = ByteArrayOutputStream()
+        BackupManager(db, json, context = context).exportTo(out, preferAndroidSmsSource = true)
+        val doc = json.decodeFromString(BackupDocument.serializer(), out.toString(Charsets.UTF_8.name()))
+
+        assertThat(doc.messages).hasSize(2)
+        val first = doc.messages.single { it.body == "Alert 1" }
+        val second = doc.messages.single { it.body == "Alert 2" }
+        assertThat(first.category).isEqualTo(Category.UNKNOWN.name)
+        assertThat(first.extractedOtp).isNull()
+        assertThat(first.isRead).isTrue()
+        assertThat(second.category).isEqualTo(Category.UNKNOWN.name)
+        assertThat(second.isRead).isFalse()
+    }
+
+    @Test
+    fun optionalColumnFallbackPreservesReadStatus() = runBlocking {
+        BackupReaderProvider.rejectOptionalColumns = true
+        try {
+            addProviderSms(50, "ALICE", "Already read", 12_000L, Telephony.Sms.MESSAGE_TYPE_INBOX, read = 1)
+            addProviderSms(51, "ALICE", "Still unread", 13_000L, Telephony.Sms.MESSAGE_TYPE_INBOX, read = 0)
+
+            val out = ByteArrayOutputStream()
+            BackupManager(db, json, context = context).exportTo(out, preferAndroidSmsSource = true)
+            val doc = json.decodeFromString(BackupDocument.serializer(), out.toString(Charsets.UTF_8.name()))
+
+            assertThat(doc.messages).hasSize(2)
+            assertThat(doc.messages.single { it.body == "Already read" }.isRead).isTrue()
+            assertThat(doc.messages.single { it.body == "Still unread" }.isRead).isFalse()
+        } finally {
+            BackupReaderProvider.rejectOptionalColumns = false
+        }
+    }
 }
 
 class BackupReaderProvider : ContentProvider() {
     companion object {
         val rows = mutableListOf<ContentValues>()
+        var rejectOptionalColumns = false
     }
     override fun onCreate(): Boolean = true
     override fun query(
@@ -218,8 +273,14 @@ class BackupReaderProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor {
-        val afterId = selectionArgs?.firstOrNull()?.toLongOrNull() ?: 0L
         val columns = projection ?: emptyArray()
+        if (rejectOptionalColumns && columns.any {
+                it == Telephony.Sms.SUBSCRIPTION_ID || it == Telephony.Sms.DATE_SENT || it == Telephony.Sms.THREAD_ID
+            }
+        ) {
+            throw IllegalArgumentException("Optional column not supported")
+        }
+        val afterId = selectionArgs?.firstOrNull()?.toLongOrNull() ?: 0L
         val cursor = MatrixCursor(columns)
         rows.filter { (it.getAsLong(Telephony.Sms._ID) ?: 0L) > afterId }
             .sortedBy { it.getAsLong(Telephony.Sms._ID) ?: 0L }

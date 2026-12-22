@@ -42,6 +42,10 @@ internal class RoomSmsRestoreLinker(private val database: ClearSmsDatabase) {
                     if (linked.subscriptionId == null && verifiedProviderSubscriptionId != null) {
                         dao.update(linked.copy(subscriptionId = verifiedProviderSubscriptionId))
                     }
+                    // Safe merge rule: keep the current row's category, subCategory,
+                    // read state, and archived state because MessageEntity does not
+                    // yet track whether a local category came from a user edit or
+                    // auto-classification.
                     Result.Linked(linked.id, false)
                 } else {
                     Result.ReviewRequired

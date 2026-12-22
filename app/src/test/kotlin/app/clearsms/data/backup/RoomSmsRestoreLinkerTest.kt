@@ -97,4 +97,24 @@ class RoomSmsRestoreLinkerTest {
         assertThat(linker.link(backup, 50, 2)).isEqualTo(RoomSmsRestoreLinker.Result.ReviewRequired)
         assertThat(db.messageDao().getAll()).hasSize(1)
     }
+
+    @Test
+    fun existingRowPreservesCurrentCategoryWhenBackupHasDifferentCategory() = runBlocking {
+        val linkedId = db.messageDao().insert(
+            current(systemId = 50).copy(category = Category.PERSONAL, isOutgoing = true),
+        )
+        val unlinkedId = db.messageDao().insert(
+            current(body = "synthetic-unlinked", systemId = null).copy(category = Category.IMPORTANT),
+        )
+        val recategorizedLinked = backup.copy(category = Category.OTP.name)
+        val recategorizedUnlinked = backup.copy(id = 2, body = "synthetic-unlinked", category = Category.PROMOTIONS.name)
+
+        assertThat(linker.link(recategorizedLinked, providerId = 50, providerType = 2))
+            .isEqualTo(RoomSmsRestoreLinker.Result.Linked(linkedId, false))
+        assertThat(linker.link(recategorizedUnlinked, providerId = 51, providerType = 2))
+            .isEqualTo(RoomSmsRestoreLinker.Result.Linked(unlinkedId, false))
+
+        assertThat(db.messageDao().getById(linkedId)?.category).isEqualTo(Category.PERSONAL)
+        assertThat(db.messageDao().getById(unlinkedId)?.category).isEqualTo(Category.IMPORTANT)
+    }
 }

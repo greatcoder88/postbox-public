@@ -65,9 +65,9 @@ internal class AndroidSmsBackupReader(private val context: Context) {
             Telephony.Sms.BODY,
             Telephony.Sms.DATE,
             Telephony.Sms.TYPE,
+            Telephony.Sms.READ,
         )
         val extended = required + arrayOf(
-            Telephony.Sms.READ,
             Telephony.Sms.SUBSCRIPTION_ID,
             Telephony.Sms.DATE_SENT,
             Telephony.Sms.THREAD_ID,
@@ -102,7 +102,7 @@ internal class AndroidSmsBackupReader(private val context: Context) {
                     val bodyIdx = it.getColumnIndexOrThrow(Telephony.Sms.BODY)
                     val dateIdx = it.getColumnIndexOrThrow(Telephony.Sms.DATE)
                     val typeIdx = it.getColumnIndexOrThrow(Telephony.Sms.TYPE)
-                    val readIdx = it.getColumnIndex(Telephony.Sms.READ)
+                    val readIdx = it.getColumnIndexOrThrow(Telephony.Sms.READ)
                     val subIdx = it.getColumnIndex(Telephony.Sms.SUBSCRIPTION_ID)
                     val sentIdx = it.getColumnIndex(Telephony.Sms.DATE_SENT)
                     val threadIdx = it.getColumnIndex(Telephony.Sms.THREAD_ID)

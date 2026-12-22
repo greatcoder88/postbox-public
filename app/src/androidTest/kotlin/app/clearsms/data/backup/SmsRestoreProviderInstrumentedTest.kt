@@ -79,18 +79,18 @@ class SmsRestoreProviderInstrumentedTest {
     private fun cleanupSyntheticRows() {
         context.contentResolver.delete(
             Telephony.Sms.CONTENT_URI,
-            "${Telephony.Sms.ADDRESS} = ?",
-            arrayOf(TEST_ADDRESS),
+            "${Telephony.Sms.ADDRESS} IN (?, ?)",
+            arrayOf(TEST_ADDRESS, TEST_ADDRESS_UNBLOCKED),
         )
     }
 
-    private fun queryTestRows(): List<Pair<Int, Int?>> {
+    private fun queryTestRows(address: String = TEST_ADDRESS): List<Pair<Int, Int?>> {
         val out = mutableListOf<Pair<Int, Int?>>()
         context.contentResolver.query(
             Telephony.Sms.CONTENT_URI,
             arrayOf(Telephony.Sms.TYPE, Telephony.Sms.SUBSCRIPTION_ID),
             "${Telephony.Sms.ADDRESS} = ?",
-            arrayOf(TEST_ADDRESS),
+            arrayOf(address),
             "${Telephony.Sms.DATE} ASC",
         )?.use { cursor ->
             val typeIdx = cursor.getColumnIndexOrThrow(Telephony.Sms.TYPE)
@@ -478,11 +478,12 @@ class SmsRestoreProviderInstrumentedTest {
         assertThat(restoreOutcome.inserted).isEqualTo(2)
         assertThat(queryTestRows()).hasSize(2)
 
-        // Also place two unlinked messages directly in Android's SMS provider
-        // so catch-up import encounters both linked and unlinked blocked rows.
-        fun insertUnlinked(body: String, date: Long): Long {
+        // Also place unlinked messages directly in Android's SMS provider:
+        // two from the blocked sender and one keyword-blocked message from a
+        // NON-blocked sender.
+        fun insertUnlinked(address: String, body: String, date: Long): Long {
             val values = android.content.ContentValues().apply {
-                put(Telephony.Sms.ADDRESS, TEST_ADDRESS)
+                put(Telephony.Sms.ADDRESS, address)
                 put(Telephony.Sms.BODY, body)
                 put(Telephony.Sms.DATE, date)
                 put(Telephony.Sms.READ, 1)
@@ -491,8 +492,9 @@ class SmsRestoreProviderInstrumentedTest {
             }
             return context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values)!!.lastPathSegment!!.toLong()
         }
-        val unlinkedBinOnId = insertUnlinked("synthetic loan offer bin-on", ts + 10_000L)
-        val unlinkedBinOffId = insertUnlinked("synthetic loan offer bin-off", ts + 15_000L)
+        val unlinkedBinOnId = insertUnlinked(TEST_ADDRESS, "synthetic loan offer bin-on", ts + 10_000L)
+        val unlinkedBinOffId = insertUnlinked(TEST_ADDRESS, "synthetic loan offer bin-off", ts + 15_000L)
+        val unlinkedKeywordOnlyId = insertUnlinked(TEST_ADDRESS_UNBLOCKED, "synthetic loan offer unblocked sender", ts + 20_000L)
 
         val snapshot = repository.rulesSnapshot()
         // Run catch-up import with recycle bin ON.
@@ -515,6 +517,15 @@ class SmsRestoreProviderInstrumentedTest {
                 timestampMs = ts + 10_000L,
                 isRead = true,
                 enriched = repository.classify(snapshot, TEST_ADDRESS, "synthetic loan offer bin-on", ts + 10_000L),
+                delivered = false,
+            ),
+            ImportedSmsRow(
+                systemSmsId = unlinkedKeywordOnlyId,
+                sender = TEST_ADDRESS_UNBLOCKED,
+                body = "synthetic loan offer unblocked sender",
+                timestampMs = ts + 20_000L,
+                isRead = true,
+                enriched = repository.classify(snapshot, TEST_ADDRESS_UNBLOCKED, "synthetic loan offer unblocked sender", ts + 20_000L),
                 delivered = false,
             ),
         )
@@ -546,18 +557,30 @@ class SmsRestoreProviderInstrumentedTest {
 
         // Nothing may be deleted from Android's SMS store or moved to the bin.
         assertThat(deletedSystemIds).isEmpty()
-        assertThat(queryTestRows()).hasSize(4)
+        assertThat(queryTestRows(TEST_ADDRESS)).hasSize(4)
+        assertThat(queryTestRows(TEST_ADDRESS_UNBLOCKED)).hasSize(1)
         assertThat(repository.observeBin().first()).isEmpty()
-        val visible = repository.observeInbox(null, false).first()
-        assertThat(visible.map { it.body }).containsAtLeast(
+        // observeInbox returns one row per conversation (latest message), so
+        // inspect each conversation's messages via observeThread.
+        val inbox = repository.observeInbox(null, false).first()
+        assertThat(inbox.map { it.sender }).containsAtLeast(TEST_ADDRESS, TEST_ADDRESS_UNBLOCKED)
+        val blockedThreadId = inbox.single { it.sender == TEST_ADDRESS }.threadId
+        val unblockedThreadId = inbox.single { it.sender == TEST_ADDRESS_UNBLOCKED }.threadId
+        val blockedThreadBodies = repository.observeThread(blockedThreadId).first().map { it.body }
+        val unblockedThreadMessages = repository.observeThread(unblockedThreadId).first()
+        assertThat(blockedThreadBodies).containsExactly(
             "synthetic-restored-blocked-sender",
             "synthetic loan offer restored",
             "synthetic loan offer bin-on",
             "synthetic loan offer bin-off",
         )
+        assertThat(unblockedThreadMessages).hasSize(1)
+        assertThat(unblockedThreadMessages.single().body).isEqualTo("synthetic loan offer unblocked sender")
+        assertThat(unblockedThreadMessages.single().isBlockedSender).isFalse()
     }
 
     companion object {
         private const val TEST_ADDRESS = "POSTBOXTEST"
+        private const val TEST_ADDRESS_UNBLOCKED = "POSTBOXOK"
     }
 }

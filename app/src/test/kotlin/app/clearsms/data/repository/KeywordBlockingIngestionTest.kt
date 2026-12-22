@@ -166,6 +166,20 @@ class KeywordBlockingIngestionTest {
             assertThat(repository.observeInbox(null, false).first()).hasSize(2)
             assertThat(repository.observeBin().first()).isEmpty()
             assertThat(deletedSystemIds).isEmpty()
+            // Even though the keyword-blocked row stays visible (deletedAt == null),
+            // catch-up notifications must still skip it.
+            val blockedRow = inserted.first { it.systemSmsId == 7L }
+            val normalRow = inserted.first { it.systemSmsId == 8L }
+            assertThat(
+                app.clearsms.sms.SystemSmsImporter.shouldSkipCatchUpNotification(
+                    blockedRow, watermark = 500L, blockedKeywords = keywords, senderMuted = false,
+                ),
+            ).isTrue()
+            assertThat(
+                app.clearsms.sms.SystemSmsImporter.shouldSkipCatchUpNotification(
+                    normalRow, watermark = 500L, blockedKeywords = keywords, senderMuted = false,
+                ),
+            ).isFalse()
         }
 
     @Test

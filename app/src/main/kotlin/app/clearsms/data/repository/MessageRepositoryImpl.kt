@@ -2164,6 +2164,8 @@ class MessageRepositoryImpl(
      * EXISTS-over-rows check evaporated the block when its thread was
      * deleted.
      */
+    internal suspend fun currentBlockedKeywords(): Set<String> = blockedKeywords()
+
     private suspend fun isSenderBlocked(sender: String): Boolean = SenderNormalizer.matchesAny(blockedSenders(), sender)
 
     private fun deleteAttachmentFiles(messageIds: List<Long>) {

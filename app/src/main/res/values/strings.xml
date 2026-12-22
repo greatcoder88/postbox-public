@@ -1060,7 +1060,7 @@
     <string name="drive_notification_title">PostBox backup</string>
     <string name="drive_notifications_disabled">Backup can still run, but progress or failure alerts may not appear because notifications or a backup notification category are off.</string>
     <string name="drive_b_schedule">Schedule</string>
-    <string name="drive_b_schedule_intro">Choose how often to back up your messages.</string>
+    <string name="drive_b_schedule_intro">Choose how often to back up your received and sent SMS. MMS and drafts are not included yet.</string>
     <string name="drive_b_save">Save</string>
     <string name="drive_b_restore">Restore from Drive</string>
     <string name="drive_b_find_backup">Find and review your backup</string>
