@@ -75,7 +75,7 @@ internal class AndroidSmsBackupReader(private val context: Context) {
                     val subIdx = it.getColumnIndex(Telephony.Sms.SUBSCRIPTION_ID)
                     val sentIdx = it.getColumnIndex(Telephony.Sms.DATE_SENT)
                     val threadIdx = it.getColumnIndex(Telephony.Sms.THREAD_ID)
-                    buildList {
+                    buildList<ProviderSms> {
                         while (it.moveToNext()) {
                             if (it.isNull(idIdx) || it.isNull(addrIdx) || it.isNull(bodyIdx) ||
                                 it.isNull(dateIdx) || it.isNull(typeIdx)) {
@@ -88,17 +88,17 @@ internal class AndroidSmsBackupReader(private val context: Context) {
                                 continue
                             }
                             val read = readIdx >= 0 && !it.isNull(readIdx) && it.getInt(readIdx) == 1
-                            val sub = if (subIdx >= 0 && !it.isNull(subIdx)) {
+                            val sub: Int? = if (subIdx >= 0 && !it.isNull(subIdx)) {
                                 it.getInt(subIdx).takeIf { v -> v >= 0 }
                             } else {
                                 null
                             }
-                            val dateSent = if (sentIdx >= 0 && !it.isNull(sentIdx)) {
+                            val dateSent: Long? = if (sentIdx >= 0 && !it.isNull(sentIdx)) {
                                 it.getLong(sentIdx).takeIf { v -> v > 0L }
                             } else {
                                 null
                             }
-                            val threadId = if (threadIdx >= 0 && !it.isNull(threadIdx)) {
+                            val threadId: Long? = if (threadIdx >= 0 && !it.isNull(threadIdx)) {
                                 it.getLong(threadIdx).takeIf { v -> v > 0L }
                             } else {
                                 null
