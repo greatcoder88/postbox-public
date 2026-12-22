@@ -93,16 +93,29 @@ class DriveBackupWorker @AssistedInject constructor(
                             } catch (e: InterruptedException) {
                                 Thread.currentThread().interrupt()
                             }
+                            val uploadComplete = uploaded >= total
+                            val countText = context.getString(
+                                if (uploadComplete) {
+                                    app.clearsms.R.string.drive_progress_bytes_uploaded
+                                } else {
+                                    app.clearsms.R.string.drive_progress_bytes_count
+                                },
+                                android.text.format.Formatter.formatShortFileSize(context, uploaded),
+                                android.text.format.Formatter.formatShortFileSize(context, total),
+                            )
                             val detail = context.getString(
                                 app.clearsms.R.string.drive_progress_notif_detail,
-                                context.getString(
-                                    app.clearsms.R.string.drive_progress_bytes_count,
-                                    android.text.format.Formatter.formatShortFileSize(context, uploaded),
-                                    android.text.format.Formatter.formatShortFileSize(context, total),
-                                ),
+                                countText,
                                 pct,
                             )
-                            DriveBackupNotifications.updateProgress(context, id, "uploading", pct, 100, detail)
+                            DriveBackupNotifications.updateProgress(
+                                context,
+                                id,
+                                if (uploadComplete) "upload_waiting" else "uploading",
+                                pct,
+                                100,
+                                detail,
+                            )
                         }
                     }
                 },

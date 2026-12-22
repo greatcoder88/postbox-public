@@ -546,10 +546,16 @@ class DriveBackupActivity : ComponentActivity() {
                                             val curBytes = if (backupRunning) backupBytesCurrent else if (automaticRunning) automaticBytesCurrent else 0L
                                             val totBytes = if (backupRunning) backupBytesTotal else if (automaticRunning) automaticBytesTotal else 0L
                                             val uploadingBytes = totBytes > 0L
+                                            val uploadComplete = uploadingBytes && curBytes >= totBytes
                                             val cur = if (uploadingBytes) ((curBytes * 100L) / totBytes).toInt().coerceIn(0, 100) else if (backupRunning) backupProgressCurrent else if (automaticRunning) automaticProgressCurrent else 0
                                             val tot = if (uploadingBytes) 100 else if (backupRunning) backupProgressTotal else if (automaticRunning) automaticProgressTotal else 0
                                             val numberFormat = NumberFormat.getIntegerInstance()
                                             val detailLine = when {
+                                                uploadComplete -> stringResource(
+                                                    R.string.drive_progress_bytes_uploaded,
+                                                    android.text.format.Formatter.formatShortFileSize(this@DriveBackupActivity, curBytes),
+                                                    android.text.format.Formatter.formatShortFileSize(this@DriveBackupActivity, totBytes),
+                                                )
                                                 uploadingBytes -> stringResource(
                                                     R.string.drive_progress_bytes_count,
                                                     android.text.format.Formatter.formatShortFileSize(this@DriveBackupActivity, curBytes),
@@ -559,7 +565,7 @@ class DriveBackupActivity : ComponentActivity() {
                                                 else -> null
                                             }
                                             DriveProgressCard(
-                                                title = backupMessage.ifBlank { stringResource(R.string.drive_stage_starting) },
+                                                title = if (uploadComplete) stringResource(R.string.drive_stage_upload_waiting) else backupMessage.ifBlank { stringResource(R.string.drive_stage_starting) },
                                                 current = cur,
                                                 total = tot,
                                                 primaryDetail = detailLine,

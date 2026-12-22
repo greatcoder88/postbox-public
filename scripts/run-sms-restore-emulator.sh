@@ -26,7 +26,7 @@ fi
 adb shell cmd role get-role-holders --user 0 android.app.role.SMS
 adb logcat -c
 adb shell am instrument -w -r \
-  -e class app.clearsms.data.backup.SmsRestoreProviderInstrumentedTest \
+  -e class app.clearsms.data.backup.SmsRestoreProviderInstrumentedTest,app.clearsms.ui.settings.DriveBackupProgressInstrumentedTest \
   app.clearsms.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/instrument-output.txt"
 adb logcat -d -s SmsRestoreProviderTest:V TestRunner:V AndroidRuntime:E > "$RUNNER_TEMP/sms-restore-logcat.txt"
 grep -q "OK (" "$RUNNER_TEMP/instrument-output.txt"

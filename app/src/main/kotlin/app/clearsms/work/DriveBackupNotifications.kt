@@ -111,6 +111,7 @@ internal object DriveBackupNotifications {
         val label = when (stage) {
             "connecting" -> R.string.drive_stage_connecting
             "preparing" -> R.string.drive_stage_preparing
+            "upload_waiting" -> R.string.drive_stage_upload_waiting
             "verifying" -> R.string.drive_stage_verifying
             "restoring" -> R.string.drive_stage_restoring_background
             else -> R.string.drive_stage_uploading
@@ -118,6 +119,7 @@ internal object DriveBackupNotifications {
         val compactStageLabel = when (stage) {
             "preparing" -> R.string.drive_progress_backup_preparing
             "uploading" -> R.string.drive_progress_backup_uploading
+            "upload_waiting" -> R.string.drive_stage_upload_waiting
             "verifying" -> R.string.drive_stage_verifying
             "restoring" -> R.string.drive_stage_restoring_background
             else -> label
