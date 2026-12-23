@@ -28,11 +28,11 @@ class DriveBackupWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val backup: DriveBackupService,
 ) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = DriveBackupNotifications.withProgressCleanup(context, id) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val manual = inputData.getBoolean(KEY_MANUAL, false)
-        if (!manual && !prefs.getBoolean(KEY_ENABLED, false)) return Result.success()
-        return try {
+        if (!manual && !prefs.getBoolean(KEY_ENABLED, false)) return@withProgressCleanup Result.success()
+        try {
             updateStage("connecting")
             withContext(Dispatchers.IO) {
             val email = prefs.getString("account_email", null)
@@ -163,6 +163,8 @@ class DriveBackupWorker @AssistedInject constructor(
         } catch (_: IllegalStateException) {
         } catch (_: SecurityException) {
         }
+        // Keep the displayed stage in sync even if a foreground update was rejected.
+        DriveBackupNotifications.updateProgress(context, id, stage)
     }
 
     companion object {

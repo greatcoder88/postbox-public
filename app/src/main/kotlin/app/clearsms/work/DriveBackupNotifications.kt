@@ -78,6 +78,18 @@ internal object DriveBackupNotifications {
         }
     }
 
+    /** Always remove a backup's progress notification when this run ends. */
+    suspend fun <T> withProgressCleanup(context: Context, id: java.util.UUID, work: suspend () -> T): T =
+        try {
+            work()
+        } finally {
+            try {
+                (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(notificationIdFor(id))
+            } catch (_: SecurityException) {
+                // Notification cleanup must not change the backup result.
+            }
+        }
+
     /** Updates the ongoing backup/restore notification with determinate progress. */
     fun updateProgress(
         context: Context,

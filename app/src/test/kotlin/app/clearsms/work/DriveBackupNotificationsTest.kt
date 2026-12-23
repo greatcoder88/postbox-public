@@ -14,6 +14,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 
 @RunWith(RobolectricTestRunner::class)
 class DriveBackupNotificationsTest {
@@ -101,4 +103,56 @@ class DriveBackupNotificationsTest {
         assertThat(restoring.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
             .isEqualTo("${context.getString(R.string.drive_stage_restoring_background)} · 3 of 4 messages · 75%")
     }
+    @Test fun `backup progress is cleared on success failure and cancellation without touching other work`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val otherId = UUID.randomUUID()
+        DriveBackupNotifications.updateProgress(context, otherId, "restoring", 1, 2, "other")
+
+        for (outcome in listOf("success", "failure", "cancellation")) {
+            val id = UUID.randomUUID()
+            val foreground = DriveBackupNotifications.create(context, id, "upload_waiting")
+            val failure = try {
+                DriveBackupNotifications.withProgressCleanup(context, id) {
+                    DriveBackupNotifications.updateProgress(context, id, "upload_waiting", 100, 100, "uploaded")
+                    assertThat(manager.activeNotifications.any { it.id == foreground.notificationId }).isTrue()
+                    when (outcome) {
+                        "failure" -> throw IllegalStateException("test failure")
+                        "cancellation" -> throw CancellationException("test cancellation")
+                        else -> Unit
+                    }
+                }
+                null
+            } catch (e: Exception) {
+                e
+            }
+            when (outcome) {
+                "failure" -> assertThat(failure).isInstanceOf(IllegalStateException::class.java)
+                "cancellation" -> assertThat(failure).isInstanceOf(CancellationException::class.java)
+                else -> assertThat(failure).isNull()
+            }
+            assertThat(manager.activeNotifications.any { it.id == foreground.notificationId }).isFalse()
+            val other = DriveBackupNotifications.create(context, otherId, "restoring")
+            assertThat(manager.activeNotifications.any { it.id == other.notificationId }).isTrue()
+        }
+        val other = DriveBackupNotifications.create(context, otherId, "restoring")
+        manager.cancel(other.notificationId)
+    }
+
+    @Test fun `verifying update replaces waiting notification`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val id = UUID.randomUUID()
+        val notificationId = DriveBackupNotifications.create(context, id, "upload_waiting").notificationId
+        DriveBackupNotifications.updateProgress(context, id, "upload_waiting", 100, 100, "uploaded")
+        DriveBackupNotifications.updateProgress(context, id, "verifying")
+        val notification = manager.activeNotifications.single { it.id == notificationId }.notification
+        assertThat(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            .isEqualTo(context.getString(R.string.drive_stage_verifying))
+        assertThat(notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)).isTrue()
+        manager.cancel(notificationId)
+    }
+
 }
