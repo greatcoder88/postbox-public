@@ -1,6 +1,7 @@
 package app.clearsms.ui.settings
 
 import android.content.Context
+import android.app.NotificationManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
@@ -11,11 +12,13 @@ import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.clearsms.R
 import app.clearsms.work.DriveBackupWorker
+import app.clearsms.work.DriveBackupNotifications
 import app.clearsms.work.DriveRestoreWorker
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CountDownLatch
@@ -75,6 +78,36 @@ class ControlledProgressWorker(
     }
 }
 
+
+/** Exercises Android/WorkManager notification cleanup without a real Google account. */
+class NotificationLifecycleWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result =
+        DriveBackupNotifications.withProgressCleanup(applicationContext, id) {
+            setForeground(DriveBackupNotifications.create(applicationContext, id, "upload_waiting"))
+            DriveBackupNotifications.updateProgress(applicationContext, id, "upload_waiting", 100, 100, "uploaded")
+            started.get()?.countDown()
+            withContext(Dispatchers.IO) { check(proceed.get()?.await(15, TimeUnit.SECONDS) == true) }
+            DriveBackupNotifications.updateProgress(applicationContext, id, "verifying")
+            verifying.get()?.countDown()
+            withContext(Dispatchers.IO) { check(finish.get()?.await(15, TimeUnit.SECONDS) == true) }
+            if (inputData.getBoolean("fail", false)) Result.failure() else Result.success()
+        }
+
+    companion object {
+        val started = AtomicReference<CountDownLatch?>()
+        val proceed = AtomicReference<CountDownLatch?>()
+        val verifying = AtomicReference<CountDownLatch?>()
+        val finish = AtomicReference<CountDownLatch?>()
+        fun reset() {
+            started.set(CountDownLatch(1))
+            proceed.set(CountDownLatch(1))
+            verifying.set(CountDownLatch(1))
+            finish.set(CountDownLatch(1))
+        }
+        fun release() { proceed.get()?.countDown(); finish.get()?.countDown() }
+    }
+}
+
 @RunWith(AndroidJUnit4::class)
 class DriveBackupProgressInstrumentedTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -83,6 +116,7 @@ class DriveBackupProgressInstrumentedTest {
     @After
     fun tearDown() {
         ControlledProgressWorker.release()
+        NotificationLifecycleWorker.release()
         workManager.cancelUniqueWork(DriveBackupWorker.MANUAL_WORK_NAME).result.get(5, TimeUnit.SECONDS)
         workManager.cancelUniqueWork(DriveRestoreWorker.WORK_NAME).result.get(5, TimeUnit.SECONDS)
         context.getSharedPreferences(DriveBackupWorker.PREFS, Context.MODE_PRIVATE)
@@ -197,6 +231,42 @@ class DriveBackupProgressInstrumentedTest {
             clickNodeWithText(context.getString(R.string.drive_b_restore))
             waitForTextOnScreen(context.getString(R.string.drive_stage_restoring_background))
             waitForTextOnScreen("80%")
+        }
+    }
+
+
+    @Test
+    fun backupNotificationChangesStageAndDisappearsOnSuccessAndFailure() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS").close()
+        }
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        for (fail in listOf(false, true)) {
+            NotificationLifecycleWorker.reset()
+            val request = OneTimeWorkRequestBuilder<NotificationLifecycleWorker>()
+                .setInputData(workDataOf("fail" to fail)).build()
+            val notifId = DriveBackupNotifications.create(context, request.id, "upload_waiting").notificationId
+            workManager.enqueue(request).result.get(10, TimeUnit.SECONDS)
+            assertThat(NotificationLifecycleWorker.started.get()!!.await(15, TimeUnit.SECONDS)).isTrue()
+            val waiting = manager.activeNotifications.single { it.id == notifId }.notification
+            assertThat(waiting.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+                .contains(context.getString(R.string.drive_stage_upload_waiting))
+            NotificationLifecycleWorker.proceed.get()!!.countDown()
+            assertThat(NotificationLifecycleWorker.verifying.get()!!.await(15, TimeUnit.SECONDS)).isTrue()
+            val verifying = manager.activeNotifications.single { it.id == notifId }.notification
+            assertThat(verifying.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+                .isEqualTo(context.getString(R.string.drive_stage_verifying))
+            NotificationLifecycleWorker.finish.get()!!.countDown()
+            val deadline = SystemClock.uptimeMillis() + 15_000L
+            var state: WorkInfo.State? = null
+            while (SystemClock.uptimeMillis() < deadline) {
+                state = workManager.getWorkInfoById(request.id).get(5, TimeUnit.SECONDS)?.state
+                if (state?.isFinished == true && manager.activeNotifications.none { it.id == notifId }) break
+                SystemClock.sleep(100L)
+            }
+            assertThat(state).isEqualTo(if (fail) WorkInfo.State.FAILED else WorkInfo.State.SUCCEEDED)
+            assertThat(manager.activeNotifications.any { it.id == notifId }).isFalse()
         }
     }
 
