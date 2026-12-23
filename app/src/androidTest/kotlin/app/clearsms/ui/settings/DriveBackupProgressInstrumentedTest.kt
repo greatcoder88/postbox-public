@@ -251,12 +251,12 @@ class DriveBackupProgressInstrumentedTest {
             val notifId = DriveBackupNotifications.create(context, request.id, "upload_waiting").notificationId
             workManager.enqueue(request).result.get(10, TimeUnit.SECONDS)
             assertThat(NotificationLifecycleWorker.started.get()!!.await(15, TimeUnit.SECONDS)).isTrue()
-            val waiting = manager.activeNotifications.single { it.id == notifId }.notification
+            val waiting = waitForNotification(manager, notifId, context.getString(R.string.drive_stage_upload_waiting))
             assertThat(waiting.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
                 .contains(context.getString(R.string.drive_stage_upload_waiting))
             NotificationLifecycleWorker.proceed.get()!!.countDown()
             assertThat(NotificationLifecycleWorker.verifying.get()!!.await(15, TimeUnit.SECONDS)).isTrue()
-            val verifying = manager.activeNotifications.single { it.id == notifId }.notification
+            val verifying = waitForNotification(manager, notifId, context.getString(R.string.drive_stage_verifying))
             assertThat(verifying.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
                 .isEqualTo(context.getString(R.string.drive_stage_verifying))
             NotificationLifecycleWorker.finish.get()!!.countDown()
@@ -287,10 +287,10 @@ class DriveBackupProgressInstrumentedTest {
         try {
             workManager.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.REPLACE, request).result.get(10, TimeUnit.SECONDS)
             assertThat(NotificationLifecycleWorker.started.get()!!.await(30, TimeUnit.SECONDS)).isTrue()
-            assertThat(manager.activeNotifications.any { it.id == notifId }).isTrue()
+            waitForNotification(manager, notifId, context.getString(R.string.drive_stage_upload_waiting))
             NotificationLifecycleWorker.proceed.get()!!.countDown()
             assertThat(NotificationLifecycleWorker.verifying.get()!!.await(15, TimeUnit.SECONDS)).isTrue()
-            val verifying = manager.activeNotifications.single { it.id == notifId }.notification
+            val verifying = waitForNotification(manager, notifId, context.getString(R.string.drive_stage_verifying))
             assertThat(verifying.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
                 .isEqualTo(context.getString(R.string.drive_stage_verifying))
             NotificationLifecycleWorker.finish.get()!!.countDown()
@@ -307,6 +307,19 @@ class DriveBackupProgressInstrumentedTest {
             NotificationLifecycleWorker.release()
             workManager.cancelUniqueWork(name).result.get(10, TimeUnit.SECONDS)
         }
+    }
+
+
+    private fun waitForNotification(manager: NotificationManager, id: Int, text: String): android.app.Notification {
+        val deadline = SystemClock.uptimeMillis() + 10_000L
+        while (SystemClock.uptimeMillis() < deadline) {
+            val notification = manager.activeNotifications.firstOrNull { it.id == id }?.notification
+            if (notification?.extras?.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()?.contains(text) == true) {
+                return notification
+            }
+            SystemClock.sleep(100L)
+        }
+        error("Expected notification stage not visible; enabled=${manager.areNotificationsEnabled()} ids=${manager.activeNotifications.map { it.id }}")
     }
 
     private fun clickNodeWithText(label: String, timeoutMs: Long = 10_000L) {
