@@ -11,6 +11,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -267,6 +269,43 @@ class DriveBackupProgressInstrumentedTest {
             }
             assertThat(state).isEqualTo(if (fail) WorkInfo.State.FAILED else WorkInfo.State.SUCCEEDED)
             assertThat(manager.activeNotifications.any { it.id == notifId }).isFalse()
+        }
+    }
+
+
+    @Test
+    fun scheduledBackupProgressDisappearsWhenPeriodicWorkFinishes() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS").close()
+        }
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        NotificationLifecycleWorker.reset()
+        val request = PeriodicWorkRequestBuilder<NotificationLifecycleWorker>(15, TimeUnit.MINUTES).build()
+        val notifId = DriveBackupNotifications.create(context, request.id, "upload_waiting").notificationId
+        val name = "notification-periodic-lifecycle-test"
+        try {
+            workManager.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.REPLACE, request).result.get(10, TimeUnit.SECONDS)
+            assertThat(NotificationLifecycleWorker.started.get()!!.await(30, TimeUnit.SECONDS)).isTrue()
+            assertThat(manager.activeNotifications.any { it.id == notifId }).isTrue()
+            NotificationLifecycleWorker.proceed.get()!!.countDown()
+            assertThat(NotificationLifecycleWorker.verifying.get()!!.await(15, TimeUnit.SECONDS)).isTrue()
+            val verifying = manager.activeNotifications.single { it.id == notifId }.notification
+            assertThat(verifying.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+                .isEqualTo(context.getString(R.string.drive_stage_verifying))
+            NotificationLifecycleWorker.finish.get()!!.countDown()
+            val deadline = SystemClock.uptimeMillis() + 15_000L
+            var state: WorkInfo.State? = null
+            while (SystemClock.uptimeMillis() < deadline) {
+                state = workManager.getWorkInfoById(request.id).get(5, TimeUnit.SECONDS)?.state
+                if (state == WorkInfo.State.ENQUEUED && manager.activeNotifications.none { it.id == notifId }) break
+                SystemClock.sleep(100L)
+            }
+            assertThat(state).isEqualTo(WorkInfo.State.ENQUEUED)
+            assertThat(manager.activeNotifications.any { it.id == notifId }).isFalse()
+        } finally {
+            NotificationLifecycleWorker.release()
+            workManager.cancelUniqueWork(name).result.get(10, TimeUnit.SECONDS)
         }
     }
 
