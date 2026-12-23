@@ -1,0 +1,17 @@
+name: One-time old artifact cleanup
+on: workflow_dispatch
+permissions:
+  actions: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete approved old artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for id in 17626898193 17625434978 17564793959; do
+            gh api --method DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+            echo "Deleted artifact $id"
+          done
