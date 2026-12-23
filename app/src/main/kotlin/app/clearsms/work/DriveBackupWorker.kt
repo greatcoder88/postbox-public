@@ -164,7 +164,7 @@ class DriveBackupWorker @AssistedInject constructor(
         } catch (_: SecurityException) {
         }
         // Keep the displayed stage in sync even if a foreground update was rejected.
-        DriveBackupNotifications.updateProgress(context, id, stage)
+        DriveBackupNotifications.updateProgress(context, id, stage, 0, 0)
     }
 
     companion object {

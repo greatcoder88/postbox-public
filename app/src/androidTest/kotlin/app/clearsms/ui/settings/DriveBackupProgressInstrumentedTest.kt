@@ -87,7 +87,7 @@ class NotificationLifecycleWorker(context: Context, params: WorkerParameters) : 
             DriveBackupNotifications.updateProgress(applicationContext, id, "upload_waiting", 100, 100, "uploaded")
             started.get()?.countDown()
             withContext(Dispatchers.IO) { check(proceed.get()?.await(15, TimeUnit.SECONDS) == true) }
-            DriveBackupNotifications.updateProgress(applicationContext, id, "verifying")
+            DriveBackupNotifications.updateProgress(applicationContext, id, "verifying", 0, 0)
             verifying.get()?.countDown()
             withContext(Dispatchers.IO) { check(finish.get()?.await(15, TimeUnit.SECONDS) == true) }
             if (inputData.getBoolean("fail", false)) Result.failure() else Result.success()

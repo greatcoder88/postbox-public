@@ -147,7 +147,7 @@ class DriveBackupNotificationsTest {
         val id = UUID.randomUUID()
         val notificationId = DriveBackupNotifications.create(context, id, "upload_waiting").notificationId
         DriveBackupNotifications.updateProgress(context, id, "upload_waiting", 100, 100, "uploaded")
-        DriveBackupNotifications.updateProgress(context, id, "verifying")
+        DriveBackupNotifications.updateProgress(context, id, "verifying", 0, 0)
         val notification = manager.activeNotifications.single { it.id == notificationId }.notification
         assertThat(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
             .isEqualTo(context.getString(R.string.drive_stage_verifying))
