@@ -616,23 +616,48 @@ class DriveBackupActivity : ComponentActivity() {
                             }
                             if (page == "schedule") {
                                 Text(stringResource(R.string.drive_b_schedule_intro), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                listOf(0L to R.string.drive_backup_manual, 1L to R.string.drive_backup_daily, 7L to R.string.drive_backup_weekly).forEach { (days, label) ->
-                                    Row(modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 64.dp).selectable(selected = draftSchedule == days, enabled = !busy, role = Role.RadioButton, onClick = { draftSchedule = days }).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(selected = draftSchedule == days, onClick = null, enabled = !busy)
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+                                ElevatedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf(0L to R.string.drive_backup_manual, 1L to R.string.drive_backup_daily, 7L to R.string.drive_backup_weekly).forEach { (days, label) ->
+                                            val isSelected = draftSchedule == days
+                                            Surface(
+                                                modifier =
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .defaultMinSize(minHeight = 56.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .selectable(selected = isSelected, enabled = !busy, role = Role.RadioButton, onClick = { draftSchedule = days }),
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent,
+                                                border = if (isSelected) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                                            ) {
+                                                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    RadioButton(selected = isSelected, onClick = null, enabled = !busy)
+                                                    Spacer(Modifier.width(12.dp))
+                                                    Text(stringResource(label), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                                }
+                                            }
+                                        }
                                     }
-                                    HorizontalDivider()
                                 }
                                 Text(stringResource(R.string.drive_schedule_explanation), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (scheduleAuthPending && busy) { Text(busyLabel); LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
                                 else if (scheduleStatus.isNotBlank()) Text(scheduleStatus, color = MaterialTheme.colorScheme.error)
-                                Spacer(Modifier.weight(1f))
-                                Button(onClick = {
-                                    if (draftSchedule == schedule) page = "overview"
-                                    else if (draftSchedule == 0L) { updateSchedule(0L); page = "overview" }
-                                    else startSchedule(draftSchedule) { page = "overview" }
-                                }, enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.drive_b_save)) }
+                                Spacer(Modifier.height(12.dp))
+                                Button(
+                                    onClick = {
+                                        if (draftSchedule == schedule) page = "overview"
+                                        else if (draftSchedule == 0L) { updateSchedule(0L); page = "overview" }
+                                        else startSchedule(draftSchedule) { page = "overview" }
+                                    },
+                                    enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                                ) { Text(stringResource(R.string.drive_b_save)) }
                                 TextButton(onClick = { page = "overview" }, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.drive_backup_cancel)) }
                             }
                             if (page == "restore") {
@@ -797,18 +822,33 @@ class DriveBackupActivity : ComponentActivity() {
                                     shape = RoundedCornerShape(24.dp),
                                     colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                                 ) {
-                                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         DriveSectionHeading(stringResource(R.string.drive_account_section), Icons.Outlined.AccountCircle)
                                         if (accountEmail.isNotBlank()) Text(stringResource(R.string.drive_current_account, accountEmail), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        OutlinedButton(onClick = { checkConnection() }, enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (connected) R.string.drive_backup_verify else R.string.drive_backup_connect)) }
+                                        Button(
+                                            onClick = { checkConnection() },
+                                            enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning,
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                                        ) { Text(stringResource(if (connected) R.string.drive_backup_verify else R.string.drive_backup_connect)) }
                                         if (accountFeedbackActive && busy) {
                                             Text(stringResource(R.string.drive_check_progress), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                                         } else if (accountFeedback.isNotBlank()) Text(accountFeedback, color = if (accountFeedbackError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                                         if (connected) {
                                             Text(stringResource(R.string.drive_change_account_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            OutlinedButton(onClick = { switchAccount() }, enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.drive_change_account)) }
-                                            TextButton(onClick = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://myaccount.google.com/permissions"))) }, enabled = !busy && !backupRunning && !automaticRunning) { Text(stringResource(R.string.drive_backup_manage_access)) }
+                                            OutlinedButton(
+                                                onClick = { switchAccount() },
+                                                enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning,
+                                                shape = RoundedCornerShape(16.dp),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                                            ) { Text(stringResource(R.string.drive_change_account), color = MaterialTheme.colorScheme.onSurface) }
+                                            TextButton(
+                                                onClick = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://myaccount.google.com/permissions"))) },
+                                                enabled = !busy && !backupRunning && !automaticRunning,
+                                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                                            ) { Text(stringResource(R.string.drive_backup_manage_access)) }
                                         }
                                         if (notificationsDisabled) Text(stringResource(R.string.drive_notifications_disabled), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                         Text(stringResource(R.string.drive_backup_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
