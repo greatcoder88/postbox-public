@@ -74,6 +74,7 @@ class CatchUpNotifier
                 NotificationCompat
                     .Builder(context, Channels.MESSAGES)
                     .setSmallIcon(R.drawable.ic_notification)
+                    .setColor(0xFF2563EB.toInt())
                     .setContentTitle(
                         context.resources.getQuantityString(R.plurals.catch_up_summary_title, count, count),
                     ).setContentText(context.getString(R.string.catch_up_summary_text))

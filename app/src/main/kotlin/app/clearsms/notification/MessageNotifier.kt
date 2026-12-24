@@ -143,6 +143,7 @@ class MessageNotifier
                 NotificationCompat
                     .Builder(context, channelId)
                     .setSmallIcon(R.drawable.ic_notification)
+                    .setColor(0xFF2563EB.toInt())
                     .setContentTitle(resolved.name)
                     .setContentText(displayBody)
                     .setStyle(style)
@@ -188,6 +189,7 @@ class MessageNotifier
             return NotificationCompat
                 .Builder(context, Channels.SECURITY)
                 .setSmallIcon(R.drawable.ic_notification)
+                .setColor(0xFFE11D48.toInt())
                 .setLargeIcon(iconFactory.largeIconFor(resolved))
                 .setContentTitle(context.getString(R.string.scam_warning_title))
                 .setContentText(context.getString(R.string.scam_warning_text, resolved.name))
@@ -227,6 +229,7 @@ class MessageNotifier
                 NotificationCompat
                     .Builder(context, Channels.MESSAGES)
                     .setSmallIcon(R.drawable.ic_notification)
+                    .setColor(0xFFE11D48.toInt())
                     .setContentTitle(context.getString(R.string.send_failed_title))
                     .setContentText(context.getString(R.string.send_failed_text, destination))
                     .setCategory(NotificationCompat.CATEGORY_ERROR)

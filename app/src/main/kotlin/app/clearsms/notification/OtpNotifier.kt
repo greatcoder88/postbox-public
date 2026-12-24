@@ -103,6 +103,7 @@ class OtpNotifier
                 NotificationCompat
                     .Builder(context, Channels.OTP)
                     .setSmallIcon(R.drawable.ic_notification)
+                    .setColor(0xFFF59E0B.toInt())
                     .setLargeIcon(largeIcon)
                     // Digit-free on purpose: no OTP on the lockscreen.
                     .setContentTitle(context.getString(R.string.otp_public_title, senderName))
@@ -111,6 +112,7 @@ class OtpNotifier
                 NotificationCompat
                     .Builder(context, Channels.OTP)
                     .setSmallIcon(R.drawable.ic_notification)
+                    .setColor(0xFFF59E0B.toInt())
                     .setLargeIcon(largeIcon)
                     // Title/text stay set for accessibility services and
                     // surfaces that ignore custom views (e.g. wearables).
