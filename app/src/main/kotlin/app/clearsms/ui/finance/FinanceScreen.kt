@@ -377,7 +377,11 @@ private fun BankAccountCard(
     onOpen: () -> Unit,
     onOpenSource: () -> Unit,
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
         Row(
             modifier =
                 Modifier
@@ -802,6 +806,11 @@ private fun MonthSummaryCard(
             if (expanded) R.string.finance_summary_hide_breakdown else R.string.finance_summary_show_breakdown,
         )
     Card(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+        ),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -955,7 +964,11 @@ private fun CreditCardCard(
             UtilizationLevel.WARNING -> MaterialTheme.colorScheme.tertiary
             UtilizationLevel.DANGER -> MaterialTheme.colorScheme.error
         }
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()

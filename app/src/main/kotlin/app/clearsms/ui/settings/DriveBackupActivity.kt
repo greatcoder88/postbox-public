@@ -659,7 +659,11 @@ class DriveBackupActivity : ComponentActivity() {
                                             if (recoveryPreview) Icon(Icons.Outlined.PhoneAndroid, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) else Image(painterResource(R.drawable.ic_google_drive_official), contentDescription = null, modifier = Modifier.size(32.dp))
                                             Text(stringResource(if (recoveryPreview) R.string.drive_mock_recovery_found else R.string.drive_mock_backup_found), style = MaterialTheme.typography.titleMedium)
                                         }
-                                        ElevatedCard(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                                        ElevatedCard(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(24.dp),
+                                            colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        ) {
                                             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                                     Icon(Icons.Outlined.DateRange, contentDescription = null)
@@ -788,7 +792,11 @@ class DriveBackupActivity : ComponentActivity() {
                                 }
                             }
                             if (page == "account") {
-                                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                                ElevatedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(24.dp),
+                                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                                ) {
                                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         DriveSectionHeading(stringResource(R.string.drive_account_section), Icons.Outlined.AccountCircle)
                                         if (accountEmail.isNotBlank()) Text(stringResource(R.string.drive_current_account, accountEmail), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
