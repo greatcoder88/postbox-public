@@ -32,10 +32,14 @@ jobs:
           KEY_PASS: ${{ secrets.POSTBOX_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          KS_PATH="$RUNNER_TEMP/postbox-release.jks"
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
-          UNSIGNED_APK="$(find app/build/outputs/apk/release -name '*-unsigned.apk' | head -n 1)"
+          KS_PATH="$RUNNER_TEMP/release-signing.jks"
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$KS_PATH"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -name apksigner | sort -V | tail -n 1)"
+          echo "Using apksigner: $APKSIGNER"
+          test -n "$APKSIGNER"
+          UNSIGNED_APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          echo "Found APK: $UNSIGNED_APK"
           test -n "$UNSIGNED_APK"
           SIGNED_APK="app/build/outputs/apk/release/PostBox-signed-release.apk"
           "$APKSIGNER" sign \
@@ -48,7 +52,7 @@ jobs:
           "$APKSIGNER" verify --print-certs "$SIGNED_APK"
       - name: Remove temporary keystore
         if: always()
-        run: rm -f "$RUNNER_TEMP/postbox-release.jks"
+        run: rm -f "$RUNNER_TEMP/release-signing.jks"
       - name: Upload signed APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
