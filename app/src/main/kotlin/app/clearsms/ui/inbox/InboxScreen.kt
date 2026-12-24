@@ -928,22 +928,38 @@ private fun InboxRow(
 ) {
     val message = item.message
     val unread = !message.isRead
-    ListItem(
+    val cardShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    val cardBorderColor =
+        when {
+            selected -> MaterialTheme.colorScheme.primary
+            unread -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else -> MaterialTheme.colorScheme.outlineVariant
+        }
+    Surface(
         modifier =
-            Modifier.combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-                onLongClickLabel = stringResource(R.string.inbox_row_actions),
-            ),
-        colors =
-            ListItemDefaults.colors(
-                containerColor =
-                    if (selected) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-            ),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = cardShape,
+        color =
+            if (selected) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
+        border = androidx.compose.foundation.BorderStroke(width = 1.dp, color = cardBorderColor),
+    ) {
+        ListItem(
+            modifier =
+                Modifier.combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = stringResource(R.string.inbox_row_actions),
+                ),
+            colors =
+                ListItemDefaults.colors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
         leadingContent = {
             if (selected) {
                 SelectedCheckAvatar()
@@ -1042,6 +1058,7 @@ private fun InboxRow(
             }
         },
     )
+    }
 }
 
 /** Check-mark avatar replacing the sender avatar on selected rows. */
