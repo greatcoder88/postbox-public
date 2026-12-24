@@ -752,20 +752,49 @@ class DriveBackupActivity : ComponentActivity() {
                                         }
                                         Text(stringResource(R.string.drive_ux_saved_inside), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (outcome.skipped > 0 || outcome.defaulted > 0) Text(stringResource(R.string.drive_ux_restore_issues, outcome.skipped, outcome.defaulted), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                                        Button(onClick = { restoreOutcome = null; page = "overview" }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.drive_mock_done)) }
+                                        Button(
+                                            onClick = { restoreOutcome = null; page = "overview" },
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                                        ) { Text(stringResource(R.string.drive_mock_done)) }
                                     }
                                     else -> {
-                                        Text(stringResource(R.string.drive_ux_review_intro), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        OutlinedButton(
-                                            onClick = { startRestorePreview() },
-                                            enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning && !restoreNeedsRecovery,
-                                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 64.dp),
-                                            shape = RoundedCornerShape(16.dp),
+                                        ElevatedCard(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(24.dp),
+                                            colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                                         ) {
-                                            Image(painterResource(R.drawable.ic_google_drive_official), contentDescription = null, modifier = Modifier.size(28.dp))
-                                            Spacer(Modifier.width(16.dp))
-                                            Text(stringResource(R.string.drive_ux_find_backup), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                                            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(20.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    modifier = Modifier.size(64.dp),
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Image(painterResource(R.drawable.ic_google_drive_official), contentDescription = null, modifier = Modifier.size(36.dp))
+                                                    }
+                                                }
+                                                Text(
+                                                    stringResource(R.string.drive_ux_review_intro),
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                )
+                                                Button(
+                                                    onClick = { startRestorePreview() },
+                                                    enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning && !restoreNeedsRecovery,
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                                                ) {
+                                                    Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(20.dp))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(stringResource(R.string.drive_ux_find_backup), style = MaterialTheme.typography.titleSmall)
+                                                }
+                                            }
                                         }
                                         if (restoreNeedsRecovery) {
                                             Text(
