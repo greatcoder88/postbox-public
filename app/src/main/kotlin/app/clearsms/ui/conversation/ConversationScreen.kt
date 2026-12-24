@@ -1251,13 +1251,13 @@ private fun MessageBubble(
         when {
             selected -> MaterialTheme.colorScheme.secondaryContainer
             item.outgoing -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surfaceVariant
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }
     val textColor =
         when {
             selected -> MaterialTheme.colorScheme.onSecondaryContainer
             item.outgoing -> MaterialTheme.colorScheme.onPrimaryContainer
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurface
         }
 
     // Background behind the opened message. The screen holds `highlighted`
@@ -1326,6 +1326,16 @@ private fun MessageBubble(
                             bottomEnd = if (showOtpCopy) 0.dp else bottomEndRadius,
                         ),
                     color = bubbleColor,
+                    border =
+                        androidx.compose.foundation.BorderStroke(
+                            width = 1.dp,
+                            color =
+                                when {
+                                    selected -> MaterialTheme.colorScheme.primary
+                                    item.outgoing -> MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                    else -> MaterialTheme.colorScheme.outlineVariant
+                                },
+                        ),
                     modifier =
                         Modifier
                             .then(if (showOtpCopy) Modifier.fillMaxWidth() else Modifier)
