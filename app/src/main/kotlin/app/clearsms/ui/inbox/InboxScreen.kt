@@ -47,7 +47,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
@@ -893,19 +896,85 @@ private fun FilterChipRow(
     pills: InboxPillConfig,
     onSelectPill: (InboxPill) -> Unit,
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(pills.visible, key = { it.name }) { pill ->
             val count = pill.category?.let { unreadCounts[it] } ?: 0
+            val selected = filter.pill == pill
+            val (accentBg, accentFg, badgeBg) =
+                when (pill.category) {
+                    Category.PERSONAL ->
+                        if (isDark) {
+                            Triple(Color(0xFF2E1E52), Color(0xFFD4BBFF), Color(0xFF8B5CF6))
+                        } else {
+                            Triple(Color(0xFFEDE9FE), Color(0xFF5B21B6), Color(0xFF7C3AED))
+                        }
+
+                    Category.IMPORTANT ->
+                        if (isDark) {
+                            Triple(Color(0xFF173A8A), Color(0xFFDBEAFE), Color(0xFF3B82F6))
+                        } else {
+                            Triple(Color(0xFFDBEAFE), Color(0xFF1D4ED8), Color(0xFF2563EB))
+                        }
+
+                    Category.OTP ->
+                        if (isDark) {
+                            Triple(Color(0xFF452E0A), Color(0xFFFDE68A), Color(0xFFF59E0B))
+                        } else {
+                            Triple(Color(0xFFFEF3C7), Color(0xFFB45309), Color(0xFFD97706))
+                        }
+
+                    Category.PROMOTIONAL ->
+                        if (isDark) {
+                            Triple(Color(0xFF4A2112), Color(0xFFFED7AA), Color(0xFFEA580C))
+                        } else {
+                            Triple(Color(0xFFFFEDD5), Color(0xFFC2410C), Color(0xFFEA580C))
+                        }
+
+                    Category.SPAM ->
+                        if (isDark) {
+                            Triple(Color(0xFF4C1424), Color(0xFFFECDD3), Color(0xFFE11D48))
+                        } else {
+                            Triple(Color(0xFFFFE4E6), Color(0xFFBE123C), Color(0xFFE11D48))
+                        }
+
+                    else ->
+                        Triple(
+                            MaterialTheme.colorScheme.secondaryContainer,
+                            MaterialTheme.colorScheme.onSecondaryContainer,
+                            MaterialTheme.colorScheme.primary,
+                        )
+                }
             FilterChip(
-                selected = filter.pill == pill,
+                selected = selected,
                 onClick = { onSelectPill(pill) },
                 label = { Text(pill.defaultLabel()) },
+                colors =
+                    FilterChipDefaults.filterChipColors(
+                        containerColor = if (pill.category != null) accentBg.copy(alpha = if (isDark) 0.45f else 0.55f) else MaterialTheme.colorScheme.surfaceContainer,
+                        labelColor = accentFg,
+                        selectedContainerColor = accentBg,
+                        selectedLabelColor = accentFg,
+                    ),
+                border =
+                    FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selected,
+                        borderColor = badgeBg.copy(alpha = 0.35f),
+                        selectedBorderColor = badgeBg,
+                        selectedBorderWidth = 1.5.dp,
+                    ),
                 trailingIcon =
                     if (count > 0) {
-                        { Badge { Text(count.toString()) } }
+                        {
+                            Badge(
+                                containerColor = badgeBg,
+                                contentColor = Color.White,
+                            ) { Text(count.toString()) }
+                        }
                     } else {
                         null
                     },
