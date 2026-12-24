@@ -278,13 +278,34 @@ private fun FinancePillRow(
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(pills.visible, key = { it.name }) { tab ->
             val count = counts[tab] ?: 0
+            val isSelected = selected == tab
             FilterChip(
-                selected = selected == tab,
+                selected = isSelected,
                 onClick = { onSelect(tab) },
                 label = { Text(tab.displayName()) },
+                colors =
+                    androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                border =
+                    androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary,
+                        selectedBorderWidth = 1.5.dp,
+                    ),
                 trailingIcon =
                     if (count > 0) {
-                        { Badge { Text(count.toString()) } }
+                        {
+                            Badge(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ) { Text(count.toString()) }
+                        }
                     } else {
                         null
                     },
