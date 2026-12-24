@@ -10,8 +10,8 @@
     <string name="app_name" translatable="false">PostBox</string>
 
     <!-- Links opened from Settings → About / Support. -->
-    <string name="url_source_code" translatable="false">https://github.com/itsluminous/ClearSMS</string>
-    <string name="url_release_notes" translatable="false">https://github.com/itsluminous/ClearSMS/releases/tag/v%1$s</string>
+    <string name="url_source_code" translatable="false">https://github.com/greatcoder88/postbox-public</string>
+    <string name="url_release_notes" translatable="false">https://github.com/greatcoder88/postbox-public/releases/tag/v%1$s</string>
     <string name="url_donate_paypal" translatable="false">https://paypal.me/prakashait</string>
     <string name="url_donate_upi" translatable="false">upi://pay?pa=electricprakash@axisb&amp;cn=ClearSMS</string>
 </resources>

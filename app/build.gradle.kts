@@ -27,7 +27,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.clearsms"
+        applicationId = "app.postbox"
         minSdk = 23
         targetSdk = 35
         versionCode = 84
@@ -209,7 +209,7 @@ androidComponents {
         variant.outputs.forEach { output ->
             (output as? com.android.build.api.variant.impl.VariantOutputImpl)
                 ?.outputFileName
-                ?.set("ClearSMS$suffix.apk")
+                ?.set("PostBox$suffix.apk")
         }
     }
 }
