@@ -30,8 +30,8 @@ android {
         applicationId = "app.postbox"
         minSdk = 23
         targetSdk = 35
-        versionCode = 84
-        versionName = "1.0.2"
+        versionCode = 85
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
