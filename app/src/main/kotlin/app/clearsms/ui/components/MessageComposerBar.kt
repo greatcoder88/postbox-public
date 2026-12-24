@@ -342,7 +342,13 @@ fun MessageComposerBar(
             ) {
                 val interactionSource = remember { MutableInteractionSource() }
                 val focused by interactionSource.collectIsFocusedAsState()
-                val colors = OutlinedTextFieldDefaults.colors()
+                val colors =
+                    OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                        unfocusedBorderColor = Color.Transparent,
+                    )
                 // The field's OWN vertical scroll: with the collapsed height
                 // capped in lines (fieldMaxLines), text beyond the cap scrolls
                 // here - no ancestor scroll, no clipping height modifier.
