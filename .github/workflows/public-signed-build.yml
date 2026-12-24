@@ -1,0 +1,55 @@
+name: Public signed build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-signed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease
+      - name: Sign release APK
+        env:
+          KEYSTORE_B64: ${{ secrets.POSTBOX_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.POSTBOX_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.POSTBOX_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.POSTBOX_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KS_PATH="$RUNNER_TEMP/postbox-release.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          UNSIGNED_APK="$(find app/build/outputs/apk/release -name '*-unsigned.apk' | head -n 1)"
+          test -n "$UNSIGNED_APK"
+          SIGNED_APK="app/build/outputs/apk/release/PostBox-signed-release.apk"
+          "$APKSIGNER" sign \
+            --ks "$KS_PATH" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "env:KEYSTORE_PASS" \
+            --key-pass "env:KEY_PASS" \
+            --out "$SIGNED_APK" \
+            "$UNSIGNED_APK"
+          "$APKSIGNER" verify --print-certs "$SIGNED_APK"
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/postbox-release.jks"
+      - name: Upload signed APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: PostBox-signed-release
+          path: app/build/outputs/apk/release/PostBox-signed-release.apk
+          if-no-files-found: error
+          retention-days: 14
