@@ -2,6 +2,9 @@ name: Public signed build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ui-polish
 
 permissions:
   contents: read
