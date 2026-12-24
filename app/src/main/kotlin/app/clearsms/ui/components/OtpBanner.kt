@@ -58,6 +58,11 @@ fun OtpBanner(
     val clipboard = LocalClipboardManager.current
     Card(
         modifier = modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+        ),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
     ) {
         Row(
@@ -67,18 +72,22 @@ fun OtpBanner(
                     .clickable(
                         onClickLabel = stringResource(R.string.otp_banner_open),
                         onClick = onOpenMessage,
-                    ).padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                    ).padding(start = 20.dp, end = 10.dp, top = 16.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.otp_banner_from, senderName),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                 )
                 OtpCode(code = code, ceilingSp = otpBannerFontSp(displaySize))
             }
             FilledTonalIconButton(
+                colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
                 onClick = {
                     clipboard.setText(AnnotatedString(code))
                     onCopied()
