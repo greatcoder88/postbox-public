@@ -48,11 +48,11 @@ private val LightScheme =
 
 private val DarkScheme =
     darkColorScheme(
-        primary = Color(0xFF3B82F6),
-        onPrimary = Color(0xFFFFFFFF),
+        primary = Color(0xFF7AA2FF),
+        onPrimary = Color(0xFF071A40),
         primaryContainer = Color(0xFF173A8A),
         onPrimaryContainer = Color(0xFFEFF6FF),
-        secondary = Color(0xFF60A5FA),
+        secondary = Color(0xFF93C5FD),
         onSecondary = Color(0xFF0B1E4A),
         secondaryContainer = Color(0xFF1E325C),
         onSecondaryContainer = Color(0xFFDBEAFE),
@@ -65,14 +65,14 @@ private val DarkScheme =
         surface = Color(0xFF0B1120),
         onSurface = Color(0xFFF8FAFC),
         surfaceVariant = Color(0xFF1A2540),
-        onSurfaceVariant = Color(0xFF94A3B8),
+        onSurfaceVariant = Color(0xFFCBD5E1),
         surfaceContainerLowest = Color(0xFF070C18),
         surfaceContainerLow = Color(0xFF10182B),
         surfaceContainer = Color(0xFF131D33),
         surfaceContainerHigh = Color(0xFF1A2642),
         surfaceContainerHighest = Color(0xFF223154),
-        outline = Color(0xFF475569),
-        outlineVariant = Color(0xFF233252),
+        outline = Color(0xFF64748B),
+        outlineVariant = Color(0xFF2C3E66),
     )
 
 /** App theme: Material You dynamic color on Android 12+, teal/indigo fallback otherwise. */
