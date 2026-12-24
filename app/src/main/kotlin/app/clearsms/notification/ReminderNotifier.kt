@@ -59,7 +59,6 @@ class ReminderNotifier
                 NotificationCompat
                     .Builder(context, Channels.SUMMARY)
                     .setSmallIcon(R.drawable.ic_notification)
-                    .setColor(0xFF2563EB.toInt())
                     .setContentTitle(title)
                     .setContentText(text)
                     .setCategory(NotificationCompat.CATEGORY_REMINDER)
