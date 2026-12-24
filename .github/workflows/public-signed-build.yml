@@ -7,7 +7,7 @@ on:
       - ui-polish
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-signed:
@@ -53,10 +53,7 @@ jobs:
       - name: Remove temporary keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release-signing.jks"
-      - name: Upload signed APK
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: PostBox-signed-release
-          path: app/build/outputs/apk/release/PostBox-signed-release.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Upload signed APK to release v1.0.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload v1.0.2 app/build/outputs/apk/release/PostBox-signed-release.apk --clobber
