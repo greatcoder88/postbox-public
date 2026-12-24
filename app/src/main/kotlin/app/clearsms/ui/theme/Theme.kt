@@ -19,10 +19,10 @@ import app.clearsms.domain.model.ThemeMode
  */
 private val LightScheme =
     lightColorScheme(
-        primary = Color(0xFFE04F2F),
+        primary = Color(0xFF3B5BDB),
         onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFFFE5DD),
-        onPrimaryContainer = Color(0xFF3B0E04),
+        primaryContainer = Color(0xFFDBE4FF),
+        onPrimaryContainer = Color(0xFF10205C),
         secondary = Color(0xFF475569),
         onSecondary = Color(0xFFFFFFFF),
         secondaryContainer = Color(0xFFE8ECF2),
@@ -48,10 +48,10 @@ private val LightScheme =
 
 private val DarkScheme =
     darkColorScheme(
-        primary = Color(0xFFFF6B4A),
-        onPrimary = Color(0xFF2B0A03),
-        primaryContainer = Color(0xFF3A1E18),
-        onPrimaryContainer = Color(0xFFFFB4A3),
+        primary = Color(0xFF7B96FF),
+        onPrimary = Color(0xFF091336),
+        primaryContainer = Color(0xFF1E2D5F),
+        onPrimaryContainer = Color(0xFFE4EBFF),
         secondary = Color(0xFFA8B3C7),
         onSecondary = Color(0xFF161C26),
         secondaryContainer = Color(0xFF242A36),
