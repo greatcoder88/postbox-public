@@ -134,7 +134,11 @@ private fun WelcomeStep(onNext: () -> Unit) {
         title = stringResource(R.string.onboarding_welcome_title),
         body = stringResource(R.string.onboarding_welcome_body),
     ) {
-        Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = onNext,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) {
             Text(stringResource(R.string.onboarding_get_started))
         }
     }
@@ -306,7 +310,11 @@ private fun ThemeStep(
             }
         }
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onFinish, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = onFinish,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) {
             Text(stringResource(R.string.onboarding_done))
         }
     }

@@ -243,13 +243,34 @@ private fun AlertsPillRow(
             val count = state.counts[option] ?: 0
             val description =
                 pluralStringResource(R.plurals.alerts_filter_pill_reminders, count, label, count)
+            val isSelected = state.filter == option
             FilterChip(
-                selected = state.filter == option,
+                selected = isSelected,
                 onClick = { onSelect(option) },
                 label = { Text(label) },
+                colors =
+                    androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                border =
+                    androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary,
+                        selectedBorderWidth = 1.5.dp,
+                    ),
                 trailingIcon =
                     if (count > 0) {
-                        { Badge { Text(count.toString()) } }
+                        {
+                            Badge(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ) { Text(count.toString()) }
+                        }
                     } else {
                         null
                     },

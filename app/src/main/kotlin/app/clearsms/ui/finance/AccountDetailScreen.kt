@@ -153,7 +153,11 @@ fun AccountDetailScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "chart") {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Card(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
                     Column(Modifier.padding(vertical = 12.dp)) {
                         Text(
                             text = stringResource(R.string.account_monthly_chart),

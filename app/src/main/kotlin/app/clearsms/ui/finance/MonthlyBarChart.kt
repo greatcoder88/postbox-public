@@ -51,7 +51,7 @@ import app.clearsms.ui.theme.LocalSemanticAmountColors
 private val CHART_HEIGHT = 160.dp
 private val AXIS_WIDTH = 48.dp
 private const val GRID_STEPS = 3
-private const val DIMMED_BAR_ALPHA = 0.35f
+private const val DIMMED_BAR_ALPHA = 0.28f
 
 /**
  * Hand-rolled Compose Canvas bar chart: paired debit/credit bars per month
@@ -134,7 +134,7 @@ fun MonthlyBarChart(
                     val groupWidth = size.width / data.size
                     val barWidth = groupWidth * 0.28f
                     val gap = groupWidth * 0.08f
-                    val corner = CornerRadius(4.dp.toPx())
+                    val corner = CornerRadius(8.dp.toPx())
                     val hasSelection = selectedIndex in data.indices
 
                     if (hasSelection) {

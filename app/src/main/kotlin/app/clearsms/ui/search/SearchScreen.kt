@@ -1,5 +1,7 @@
 package app.clearsms.ui.search
 
+import androidx.compose.ui.draw.clip
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -190,8 +192,12 @@ fun SearchScreen(
                 }
                 val message = item.message
                 ListItem(
-                    modifier = Modifier.clickable { onOpenThread(message.threadId, message.id) },
-                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                            .clickable { onOpenThread(message.threadId, message.id) },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     leadingContent = {
                         SenderAvatar(
                             name = item.display.name,

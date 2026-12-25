@@ -1,5 +1,7 @@
 package app.clearsms.ui.inbox
 
+import androidx.compose.ui.draw.clip
+
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -230,18 +232,21 @@ private fun ArchivedRow(
     val message = item.message
     ListItem(
         modifier =
-            Modifier.combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-                onLongClickLabel = stringResource(R.string.inbox_row_actions),
-            ),
+            Modifier
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = stringResource(R.string.inbox_row_actions),
+                ),
         colors =
             ListItemDefaults.colors(
                 containerColor =
                     if (selected) {
                         MaterialTheme.colorScheme.secondaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surface
+                        MaterialTheme.colorScheme.surfaceContainer
                     },
             ),
         leadingContent = {

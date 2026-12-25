@@ -1,5 +1,7 @@
 package app.clearsms.ui.inbox
 
+import androidx.compose.ui.draw.clip
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -228,7 +230,12 @@ private fun BinRow(
         // Rows in the bin are truncated to two lines, which is rarely enough
         // to decide between restoring and deleting forever - tapping opens the
         // whole message.
-        modifier = Modifier.clickable(onClick = onPreview),
+        modifier =
+            Modifier
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                .clickable(onClick = onPreview),
+        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         leadingContent = {
             SenderAvatar(
                 name = item.display.name,

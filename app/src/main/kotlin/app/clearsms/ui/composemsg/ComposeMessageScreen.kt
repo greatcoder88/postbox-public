@@ -210,6 +210,14 @@ fun ComposeMessageScreen(
                             .padding(top = 16.dp)
                             .focusRequester(recipientFocus),
                     label = { Text(stringResource(R.string.compose_recipient)) },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    colors =
+                        androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                            unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                        ),
                     singleLine = true,
                 )
                 LaunchedEffect(Unit) { recipientFocus.requestFocus() }
