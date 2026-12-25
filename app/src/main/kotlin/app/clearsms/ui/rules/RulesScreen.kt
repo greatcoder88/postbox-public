@@ -295,44 +295,55 @@ private fun RuleRow(
     onToggle: (Boolean) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
-    ListItem(
-        // The switch and delete button consume their own taps, so the row
-        // click never swallows the toggle.
-        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
-        headlineContent = { Text(rule.name) },
-        supportingContent = {
-            Column {
-                Text(
-                    text = rule.id,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (rule.malformed) {
+    androidx.compose.material3.Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        ListItem(
+            // The switch and delete button consume their own taps, so the row
+            // click never swallows the toggle.
+            modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            headlineContent = { Text(rule.name) },
+            supportingContent = {
+                Column {
                     Text(
-                        text = stringResource(R.string.rules_row_malformed),
+                        text = rule.id,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-            }
-        },
-        trailingContent = {
-            androidx.compose.foundation.layout.Row {
-                if (onDelete != null) {
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            Icons.Outlined.Delete,
-                            contentDescription = stringResource(R.string.ui_action_delete),
+                    if (rule.malformed) {
+                        Text(
+                            text = stringResource(R.string.rules_row_malformed),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
-                Switch(
-                    checked = rule.enabled,
-                    onCheckedChange = onToggle,
-                )
-            }
-        },
-    )
+            },
+            trailingContent = {
+                androidx.compose.foundation.layout.Row {
+                    if (onDelete != null) {
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = stringResource(R.string.ui_action_delete),
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = rule.enabled,
+                        onCheckedChange = onToggle,
+                    )
+                }
+            },
+        )
+    }
 }
 
 /**
