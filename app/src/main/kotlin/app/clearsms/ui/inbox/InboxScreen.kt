@@ -305,6 +305,7 @@ fun InboxScreen(
                 )
             } else {
                 LargeTopAppBar(
+                    expandedHeight = 112.dp,
                     title = {
                         // "Unread only" is a view mode, not a category: it
                         // shares the title LINE (never the pill row, where it
@@ -1016,7 +1017,12 @@ private fun InboxRow(
             } else {
                 MaterialTheme.colorScheme.surfaceContainer
             },
-        border = androidx.compose.foundation.BorderStroke(width = 1.dp, color = cardBorderColor),
+        border =
+            if (selected || unread) {
+                androidx.compose.foundation.BorderStroke(width = 1.dp, color = cardBorderColor)
+            } else {
+                null
+            },
     ) {
         ListItem(
             modifier =

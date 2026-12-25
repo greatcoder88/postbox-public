@@ -840,6 +840,14 @@ private fun MonthSummaryCard(
         Column(
             Modifier
                 .fillMaxWidth()
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(
+                            androidx.compose.ui.graphics.Color(0xFF0F2D6B),
+                            androidx.compose.ui.graphics.Color(0xFF1D4ED8),
+                        ),
+                    ),
+                )
                 .heightIn(min = 48.dp)
                 .clickable(onClickLabel = clickLabel, onClick = onToggle)
                 .semantics { contentDescription = valueDescription }
