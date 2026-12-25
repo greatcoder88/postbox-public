@@ -993,130 +993,147 @@ private fun CreditCardCard(
     val figures = card.figures
     val barColor =
         when (figures.level) {
-            UtilizationLevel.NORMAL -> MaterialTheme.colorScheme.primary
-            UtilizationLevel.WARNING -> MaterialTheme.colorScheme.tertiary
-            UtilizationLevel.DANGER -> MaterialTheme.colorScheme.error
+            UtilizationLevel.NORMAL -> Color(0xFF60A5FA)
+            UtilizationLevel.WARNING -> Color(0xFFFBBF24)
+            UtilizationLevel.DANGER -> Color(0xFFF87171)
         }
+    val cardText = Color.White
+    val cardSubtext = Color(0xFFDBEAFE)
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = Color(0xFF0F1D3F)),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    onClickLabel = stringResource(R.string.finance_open_account_detail),
-                    onLongClickLabel = stringResource(R.string.finance_open_source_sms),
-                    onClick = onOpen,
-                    onLongClick = onOpenSource,
-                ).padding(16.dp),
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalSemanticAmountColors provides app.clearsms.ui.theme.SemanticAmountColors.Dark,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SenderAvatar(
-                    name = card.account.bankName.ifBlank { stringResource(R.string.finance_unknown_bank) },
-                    richAvatars = richAvatars,
-                    isKnownSender = card.account.bankName.isNotBlank(),
-                    glyph = accountGlyph(card.account.type),
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = card.account.bankName.ifBlank { stringResource(R.string.finance_unknown_bank) },
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = FinanceRowLayout.MAX_NAME_LINES,
-                        overflow = TextOverflow.Ellipsis,
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            colors = listOf(Color(0xFF0B1633), Color(0xFF173A8A)),
+                        ),
                     )
-                    maskedAccountLabel(card.account.accountNumber)?.let { label ->
+                    .combinedClickable(
+                        onClickLabel = stringResource(R.string.finance_open_account_detail),
+                        onLongClickLabel = stringResource(R.string.finance_open_source_sms),
+                        onClick = onOpen,
+                        onLongClick = onOpenSource,
+                    )
+                    .padding(18.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SenderAvatar(
+                        name = card.account.bankName.ifBlank { stringResource(R.string.finance_unknown_bank) },
+                        richAvatars = richAvatars,
+                        isKnownSender = card.account.bankName.isNotBlank(),
+                        glyph = accountGlyph(card.account.type),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            text = label,
+                            text = card.account.bankName.ifBlank { stringResource(R.string.finance_unknown_bank) },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = cardText,
+                            maxLines = FinanceRowLayout.MAX_NAME_LINES,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        maskedAccountLabel(card.account.accountNumber)?.let { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cardSubtext.copy(alpha = 0.85f),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        when (val headline = CreditCardFigures.headline(figures)) {
+                            is CardHeadline.AvailableLimit -> {
+                                Text(
+                                    text = stringResource(R.string.finance_available_limit),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cardSubtext,
+                                )
+                                MaskedAmountText(
+                                    amount = headline.amount,
+                                    currency = card.account.currency,
+                                    kind = AmountKind.BALANCE,
+                                    gated = gated,
+                                    revealed = revealed,
+                                )
+                            }
+
+                            is CardHeadline.Outstanding -> {
+                                Text(
+                                    text = stringResource(R.string.finance_outstanding),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cardSubtext,
+                                )
+                                MaskedAmountText(
+                                    amount = headline.amount,
+                                    currency = card.account.currency,
+                                    kind = AmountKind.BALANCE,
+                                    gated = gated,
+                                    revealed = revealed,
+                                )
+                            }
+
+                            CardHeadline.NoData -> {
+                                Text(
+                                    text = stringResource(R.string.finance_no_limit_data),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cardSubtext,
+                                )
+                            }
+                        }
+                    }
+                }
+                // Outstanding = total − available, only when derivable AND not
+                // already the headline (i.e. the available limit is known).
+                if (figures.availableLimit != null && figures.outstanding != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.finance_outstanding),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = cardSubtext,
+                            modifier = Modifier.weight(1f),
+                        )
+                        MaskedAmountText(
+                            amount = figures.outstanding,
+                            currency = card.account.currency,
+                            kind = AmountKind.BALANCE,
+                            gated = gated,
+                            revealed = revealed,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    when (val headline = CreditCardFigures.headline(figures)) {
-                        is CardHeadline.AvailableLimit -> {
-                            Text(
-                                text = stringResource(R.string.finance_available_limit),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            MaskedAmountText(
-                                amount = headline.amount,
-                                currency = card.account.currency,
-                                kind = AmountKind.BALANCE,
-                                gated = gated,
-                                revealed = revealed,
-                            )
-                        }
-
-                        is CardHeadline.Outstanding -> {
-                            Text(
-                                text = stringResource(R.string.finance_outstanding),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            MaskedAmountText(
-                                amount = headline.amount,
-                                currency = card.account.currency,
-                                kind = AmountKind.BALANCE,
-                                gated = gated,
-                                revealed = revealed,
-                            )
-                        }
-
-                        CardHeadline.NoData -> {
-                            Text(
-                                text = stringResource(R.string.finance_no_limit_data),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                AnimatedVisibility(visible = figures.utilization != null) {
+                    Column {
+                        Spacer(Modifier.height(12.dp))
+                        LinearProgressIndicator(
+                            progress = { figures.utilization ?: 0f },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp),
+                            color = barColor,
+                            trackColor = cardText.copy(alpha = 0.2f),
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.finance_utilization,
+                                    ((figures.utilization ?: 0f) * 100).toInt(),
+                                ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = barColor,
+                        )
                     }
-                }
-            }
-            // Outstanding = total − available, only when derivable AND not
-            // already the headline (i.e. the available limit is known).
-            if (figures.availableLimit != null && figures.outstanding != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.finance_outstanding),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MaskedAmountText(
-                        amount = figures.outstanding,
-                        currency = card.account.currency,
-                        kind = AmountKind.BALANCE,
-                        gated = gated,
-                        revealed = revealed,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-            AnimatedVisibility(visible = figures.utilization != null) {
-                Column {
-                    Spacer(Modifier.height(12.dp))
-                    LinearProgressIndicator(
-                        progress = { figures.utilization ?: 0f },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = barColor,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.finance_utilization,
-                                ((figures.utilization ?: 0f) * 100).toInt(),
-                            ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = barColor,
-                    )
                 }
             }
         }

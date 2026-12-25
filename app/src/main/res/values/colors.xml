@@ -3,8 +3,8 @@
     <!-- Curated fallback seed palette (teal/indigo) used when Material You
          dynamic color is unavailable (pre-Android 12). The Compose theme reads
          these as seed colors. -->
-    <color name="seed_primary_teal">#FF006A60</color>
-    <color name="seed_secondary_indigo">#FF3F51B5</color>
+    <color name="seed_primary_teal">#FF1D4ED8</color>
+    <color name="seed_secondary_indigo">#FF0F2D6B</color>
     <color name="ic_launcher_background">#FF0067B5</color>
 
     <!-- Fixed semantic amount colors (light variant). Deliberately outside

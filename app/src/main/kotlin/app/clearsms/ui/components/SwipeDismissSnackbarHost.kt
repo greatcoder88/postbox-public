@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
 import app.clearsms.R
 
 /**
@@ -68,6 +69,7 @@ fun SwipeDismissSnackbarHost(
                 backgroundContent = { Box(modifier = Modifier) },
                 content = {
                     Snackbar(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
                         containerColor =
                             MaterialTheme.colorScheme.inverseSurface
                                 .copy(alpha = SNACKBAR_CONTAINER_ALPHA),
@@ -108,7 +110,7 @@ fun SwipeDismissSnackbarHost(
  * The text stays readable at this level only because of
  * [snackbarTextShadow] - drop the shadow and this must go back up.
  */
-const val SNACKBAR_CONTAINER_ALPHA = 0.70f
+const val SNACKBAR_CONTAINER_ALPHA = 0.92f
 
 /**
  * A soft dark halo behind snackbar text. With a translucent background the

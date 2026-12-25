@@ -418,7 +418,13 @@ private fun MainScaffold(
             // (issue #115); the length lives in BottomBarVisibility. The
             // bar's arrival is synchronised with the content transition by
             // sharing one clock, not by tuning.
-            enterTransition = { fadeIn(BottomBarVisibility.contentTransitionSpec()) },
+            enterTransition = {
+                fadeIn(BottomBarVisibility.contentTransitionSpec()) +
+                    androidx.compose.animation.slideInHorizontally(
+                        animationSpec = BottomBarVisibility.contentTransitionSpec(),
+                        initialOffsetX = { (it * 0.04f).toInt() },
+                    )
+            },
             exitTransition = { fadeOut(BottomBarVisibility.contentTransitionSpec()) },
             // padding is the bottom bar's SLOT height (which already includes
             // the navigation-bar inset) - an animated height while the bar

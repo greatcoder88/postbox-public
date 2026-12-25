@@ -23,43 +23,12 @@ fun CategoryBadge(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (container, content) =
         when (category) {
-            Category.PERSONAL ->
-                if (isDark) {
-                    androidx.compose.ui.graphics.Color(0xFF2E1E52) to androidx.compose.ui.graphics.Color(0xFFD4BBFF)
-                } else {
-                    androidx.compose.ui.graphics.Color(0xFFEDE9FE) to androidx.compose.ui.graphics.Color(0xFF5B21B6)
-                }
-
-            Category.IMPORTANT ->
-                if (isDark) {
-                    androidx.compose.ui.graphics.Color(0xFF173A8A) to androidx.compose.ui.graphics.Color(0xFFDBEAFE)
-                } else {
-                    androidx.compose.ui.graphics.Color(0xFFDBEAFE) to androidx.compose.ui.graphics.Color(0xFF1D4ED8)
-                }
-
-            Category.OTP ->
-                if (isDark) {
-                    androidx.compose.ui.graphics.Color(0xFF452E0A) to androidx.compose.ui.graphics.Color(0xFFFDE68A)
-                } else {
-                    androidx.compose.ui.graphics.Color(0xFFFEF3C7) to androidx.compose.ui.graphics.Color(0xFFB45309)
-                }
-
-            Category.PROMOTIONAL ->
-                if (isDark) {
-                    androidx.compose.ui.graphics.Color(0xFF4A2112) to androidx.compose.ui.graphics.Color(0xFFFED7AA)
-                } else {
-                    androidx.compose.ui.graphics.Color(0xFFFFEDD5) to androidx.compose.ui.graphics.Color(0xFFC2410C)
-                }
-
-            Category.SPAM ->
-                if (isDark) {
-                    androidx.compose.ui.graphics.Color(0xFF4C1424) to androidx.compose.ui.graphics.Color(0xFFFECDD3)
-                } else {
-                    androidx.compose.ui.graphics.Color(0xFFFFE4E6) to androidx.compose.ui.graphics.Color(0xFFBE123C)
-                }
-
-            Category.UNKNOWN ->
-                MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+            Category.PERSONAL -> app.clearsms.ui.theme.PostBoxCategoryColors.personal(isDark).let { it.container to it.content }
+            Category.IMPORTANT -> app.clearsms.ui.theme.PostBoxCategoryColors.important(isDark).let { it.container to it.content }
+            Category.OTP -> app.clearsms.ui.theme.PostBoxCategoryColors.otp(isDark).let { it.container to it.content }
+            Category.PROMOTIONAL -> app.clearsms.ui.theme.PostBoxCategoryColors.promotional(isDark).let { it.container to it.content }
+            Category.SPAM -> app.clearsms.ui.theme.PostBoxCategoryColors.spam(isDark).let { it.container to it.content }
+            Category.UNKNOWN -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
         }
     Text(
         text = category.displayName(),

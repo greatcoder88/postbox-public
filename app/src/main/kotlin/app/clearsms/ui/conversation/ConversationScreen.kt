@@ -1257,7 +1257,7 @@ private fun MessageBubble(
     val textColor =
         when {
             selected -> MaterialTheme.colorScheme.onSecondaryContainer
-            item.outgoing -> MaterialTheme.colorScheme.onPrimaryContainer
+            item.outgoing -> Color(0xFFEFF6FF)
             else -> MaterialTheme.colorScheme.onSurface
         }
 
@@ -1326,19 +1326,30 @@ private fun MessageBubble(
                             bottomStart = if (showOtpCopy) 0.dp else bottomStartRadius,
                             bottomEnd = if (showOtpCopy) 0.dp else bottomEndRadius,
                         ),
-                    color = bubbleColor,
+                    color = if (item.outgoing && !selected) Color.Transparent else bubbleColor,
                     border =
                         androidx.compose.foundation.BorderStroke(
                             width = 1.dp,
                             color =
                                 when {
                                     selected -> MaterialTheme.colorScheme.primary
-                                    item.outgoing -> MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                    item.outgoing -> Color(0xFF3B82F6).copy(alpha = 0.45f)
                                     else -> MaterialTheme.colorScheme.outlineVariant
                                 },
                         ),
                     modifier =
                         Modifier
+                            .then(
+                                if (item.outgoing && !selected) {
+                                    Modifier.background(
+                                        androidx.compose.ui.graphics.Brush.linearGradient(
+                                            colors = listOf(Color(0xFF173A8A), Color(0xFF1E40AF)),
+                                        ),
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .then(if (showOtpCopy) Modifier.fillMaxWidth() else Modifier)
                             // Comfortable touch target for the tap-to-reveal gesture.
                             .defaultMinSize(minHeight = 48.dp)

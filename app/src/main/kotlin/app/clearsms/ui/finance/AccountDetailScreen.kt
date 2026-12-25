@@ -271,6 +271,8 @@ private fun TransactionRow(
     onOpenMessage: () -> Unit,
 ) {
     Card(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier =
             Modifier.fillMaxWidth().clickable(
                 onClickLabel =
@@ -281,7 +283,7 @@ private fun TransactionRow(
                     },
                 onClick = onToggleExpanded,
             ),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

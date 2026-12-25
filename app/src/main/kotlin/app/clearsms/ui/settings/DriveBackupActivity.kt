@@ -607,31 +607,39 @@ class DriveBackupActivity : ComponentActivity() {
                                 }
                                 }
                                 Spacer(Modifier.height(4.dp))
-                                val canChange = !busy && !backupRunning && !automaticRunning && !restoreRunning
-                                val scheduleLabel = stringResource(when (schedule) { 1L -> R.string.drive_backup_daily; 7L -> R.string.drive_backup_weekly; else -> R.string.drive_backup_manual })
-                                DriveOverviewRow(Icons.Outlined.Schedule, stringResource(R.string.drive_b_schedule), scheduleLabel, canChange) {
-                                    draftSchedule = schedule; scheduleStatus = ""; page = "schedule"
+                                ElevatedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        val canChange = !busy && !backupRunning && !automaticRunning && !restoreRunning
+                                        val scheduleLabel = stringResource(when (schedule) { 1L -> R.string.drive_backup_daily; 7L -> R.string.drive_backup_weekly; else -> R.string.drive_backup_manual })
+                                        DriveOverviewRow(Icons.Outlined.Schedule, stringResource(R.string.drive_b_schedule), scheduleLabel, canChange) {
+                                            draftSchedule = schedule; scheduleStatus = ""; page = "schedule"
+                                        }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                                        val restoreDescription = when {
+                                            restoreRunning -> stringResource(R.string.drive_ux_restore_running)
+                                            restoreBusy || restoreAuthPending -> busyLabel
+                                            restoreNeedsRecovery -> stringResource(R.string.drive_ux_restore_attention)
+                                            lastRestoreOutcome != null && restoreCompletedAt > 0 -> stringResource(R.string.drive_ux_last_restored, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(restoreCompletedAt)))
+                                            restoreStatus.isNotBlank() -> restoreStatus
+                                            else -> stringResource(R.string.drive_b_find_backup)
+                                        }
+                                        DriveOverviewRow(Icons.Outlined.SettingsBackupRestore, stringResource(R.string.drive_b_restore), restoreDescription, true) {
+                                            preview = null
+                                            restoreOutcome = null
+                                            page = "restore"
+                                        }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                                        DriveOverviewRow(Icons.Outlined.Security, stringResource(R.string.drive_b_recovery), stringResource(if (hasRecovery) R.string.drive_b_recovery_ready else R.string.drive_b_recovery_none), hasRecovery && canChange) {
+                                            page = "restore"; preview = null; restoreOutcome = null; loadRecovery()
+                                        }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                                        DriveOverviewRow(Icons.Outlined.AccountCircle, stringResource(R.string.drive_b_account), if (accountEmail.isNotBlank()) accountEmail else stringResource(R.string.drive_connect_first), true) { page = "account" }
+                                    }
                                 }
-                                HorizontalDivider()
-                                val restoreDescription = when {
-                                    restoreRunning -> stringResource(R.string.drive_ux_restore_running)
-                                    restoreBusy || restoreAuthPending -> busyLabel
-                                    restoreNeedsRecovery -> stringResource(R.string.drive_ux_restore_attention)
-                                    lastRestoreOutcome != null && restoreCompletedAt > 0 -> stringResource(R.string.drive_ux_last_restored, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(restoreCompletedAt)))
-                                    restoreStatus.isNotBlank() -> restoreStatus
-                                    else -> stringResource(R.string.drive_b_find_backup)
-                                }
-                                DriveOverviewRow(Icons.Outlined.SettingsBackupRestore, stringResource(R.string.drive_b_restore), restoreDescription, true) {
-                                    preview = null
-                                    restoreOutcome = null
-                                    page = "restore"
-                                }
-                                HorizontalDivider()
-                                DriveOverviewRow(Icons.Outlined.Security, stringResource(R.string.drive_b_recovery), stringResource(if (hasRecovery) R.string.drive_b_recovery_ready else R.string.drive_b_recovery_none), hasRecovery && canChange) {
-                                    page = "restore"; preview = null; restoreOutcome = null; loadRecovery()
-                                }
-                                HorizontalDivider()
-                                DriveOverviewRow(Icons.Outlined.AccountCircle, stringResource(R.string.drive_b_account), if (accountEmail.isNotBlank()) accountEmail else stringResource(R.string.drive_connect_first), true) { page = "account" }
                             }
                             if (page == "schedule") {
                                 Text(stringResource(R.string.drive_b_schedule_intro), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

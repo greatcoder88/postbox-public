@@ -117,7 +117,11 @@ fun AttachmentPickerSheet(
     mmsAvailable: Boolean,
     onInsertContact: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
         if (mmsAvailable) {
             SheetOption(Icons.Outlined.Image, stringResource(R.string.compose_attach_photo)) {
                 onDismiss()
