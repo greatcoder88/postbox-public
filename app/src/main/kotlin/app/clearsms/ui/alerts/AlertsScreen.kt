@@ -1,5 +1,7 @@
 package app.clearsms.ui.alerts
 
+import androidx.compose.ui.graphics.luminance
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -341,11 +343,19 @@ private fun ReminderCard(
     past: Boolean = false,
 ) {
     ElevatedCard(
-        modifier =
-            modifier.fillMaxWidth().clickable(
-                onClickLabel = stringResource(R.string.finance_open_source_sms),
-                onClick = onOpen,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        colors =
+            androidx.compose.material3.CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+        elevation = androidx.compose.material3.CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(
+                    onClickLabel = stringResource(R.string.finance_open_source_sms),
+                    onClick = onOpen,
+                ),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -493,9 +503,30 @@ internal fun AlertFilter.displayName(): String =
 
 @Composable
 private fun TypeBadge(type: ReminderType) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val (bg, fg) =
+        when (type) {
+            ReminderType.CREDIT_CARD, ReminderType.EMI ->
+                if (isDark) androidx.compose.ui.graphics.Color(0xFF173A8A) to androidx.compose.ui.graphics.Color(0xFFDBEAFE)
+                else androidx.compose.ui.graphics.Color(0xFFDBEAFE) to androidx.compose.ui.graphics.Color(0xFF1D4ED8)
+            ReminderType.DEPOSIT ->
+                if (isDark) androidx.compose.ui.graphics.Color(0xFF064E3B) to androidx.compose.ui.graphics.Color(0xFFA7F3D0)
+                else androidx.compose.ui.graphics.Color(0xFFD1FAE5) to androidx.compose.ui.graphics.Color(0xFF047857)
+            ReminderType.INSURANCE ->
+                if (isDark) androidx.compose.ui.graphics.Color(0xFF2E1E52) to androidx.compose.ui.graphics.Color(0xFFD4BBFF)
+                else androidx.compose.ui.graphics.Color(0xFFEDE9FE) to androidx.compose.ui.graphics.Color(0xFF5B21B6)
+            ReminderType.DELIVERY ->
+                if (isDark) androidx.compose.ui.graphics.Color(0xFF452E0A) to androidx.compose.ui.graphics.Color(0xFFFDE68A)
+                else androidx.compose.ui.graphics.Color(0xFFFEF3C7) to androidx.compose.ui.graphics.Color(0xFFB45309)
+            ReminderType.TRAVEL, ReminderType.SUBSCRIPTION ->
+                if (isDark) androidx.compose.ui.graphics.Color(0xFF4A2112) to androidx.compose.ui.graphics.Color(0xFFFED7AA)
+                else androidx.compose.ui.graphics.Color(0xFFFFEDD5) to androidx.compose.ui.graphics.Color(0xFFC2410C)
+            ReminderType.OTHER ->
+                MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        }
     Surface(
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+        color = bg,
     ) {
         Text(
             text =
@@ -510,7 +541,7 @@ private fun TypeBadge(type: ReminderType) {
                     ReminderType.OTHER -> stringResource(R.string.alerts_type_other)
                 },
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = fg,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }

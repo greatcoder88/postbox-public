@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.dp
  * unit test can assert the invariant.
  */
 object AvatarDefaults {
-    /** The one avatar shape used everywhere. */
-    val shape: Shape = CircleShape
+    /** The one avatar shape used everywhere (soft squircle for Bento cards). */
+    val shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(30)
 
     /** The standard avatar diameter (inbox rows, conversation, search, finance). */
     val size: Dp = 40.dp

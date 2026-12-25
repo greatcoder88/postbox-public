@@ -2,9 +2,20 @@ package app.clearsms.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import app.clearsms.R
+
+/** Bundled geometric sans typeface for PostBox. */
+val PlusJakartaSansFontFamily =
+    FontFamily(
+        Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
+        Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+        Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+        Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
+    )
 
 /**
  * Material 3 type scale with expressive, slightly heavier headings.
@@ -14,7 +25,7 @@ val ClearSmsTypography =
     Typography(
         displaySmall =
             TextStyle(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 36.sp,
                 lineHeight = 42.sp,
@@ -23,7 +34,7 @@ val ClearSmsTypography =
             ),
         headlineMedium =
             TextStyle(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 28.sp,
                 lineHeight = 34.sp,
@@ -31,7 +42,7 @@ val ClearSmsTypography =
             ),
         headlineSmall =
             TextStyle(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 24.sp,
                 lineHeight = 30.sp,
@@ -39,7 +50,7 @@ val ClearSmsTypography =
             ),
         titleLarge =
             TextStyle(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 22.sp,
                 lineHeight = 28.sp,
@@ -47,7 +58,7 @@ val ClearSmsTypography =
             ),
         titleMedium =
             TextStyle(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 16.sp,
                 lineHeight = 22.sp,
@@ -55,7 +66,7 @@ val ClearSmsTypography =
             ),
         titleSmall =
             TextStyle(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
@@ -63,7 +74,7 @@ val ClearSmsTypography =
             ),
         bodyLarge =
             TextStyle(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.Normal,
                 fontSize = 16.sp,
                 lineHeight = 23.sp,
@@ -71,7 +82,7 @@ val ClearSmsTypography =
             ),
         bodyMedium =
             TextStyle(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.Normal,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
@@ -79,7 +90,7 @@ val ClearSmsTypography =
             ),
         labelLarge =
             TextStyle(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
@@ -87,7 +98,7 @@ val ClearSmsTypography =
             ),
         labelMedium =
             TextStyle(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
@@ -95,7 +106,7 @@ val ClearSmsTypography =
             ),
         labelSmall =
             TextStyle(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 11.sp,
                 lineHeight = 15.sp,

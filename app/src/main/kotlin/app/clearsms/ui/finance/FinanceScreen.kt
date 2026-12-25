@@ -855,17 +855,19 @@ private fun MonthSummaryCard(
                 .semantics { contentDescription = valueDescription }
                 .padding(20.dp),
         ) {
+            val heroText = androidx.compose.ui.graphics.Color.White
+            val heroSubtext = androidx.compose.ui.graphics.Color(0xFFDBEAFE)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.finance_this_month),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = heroSubtext,
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
                     imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = heroSubtext,
                 )
             }
             if (masked) {
@@ -873,7 +875,7 @@ private fun MonthSummaryCard(
                     text = BalanceMask.mask(currency),
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = heroText,
                 )
             } else {
                 // Fixed semantic color: net outflow red, net inflow green.
@@ -900,20 +902,20 @@ private fun MonthSummaryCard(
                             // to the same string.
                             val creditsAt = breakdown.indexOf(creditsText)
                             if (creditsAt >= 0) {
-                                addStyle(SpanStyle(color = amountColors.credit), creditsAt, creditsAt + creditsText.length)
+                                addStyle(SpanStyle(color = androidx.compose.ui.graphics.Color(0xFF6EE7B7)), creditsAt, creditsAt + creditsText.length)
                             }
                             val debitsAt = breakdown.lastIndexOf(debitsText)
                             if (debitsAt >= 0) {
-                                addStyle(SpanStyle(color = amountColors.debit), debitsAt, debitsAt + debitsText.length)
+                                addStyle(SpanStyle(color = androidx.compose.ui.graphics.Color(0xFFFDA4AF)), debitsAt, debitsAt + debitsText.length)
                             }
                         },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = heroSubtext,
                 )
             }
             AnimatedVisibility(visible = expanded) {
                 Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f))
+                    HorizontalDivider(color = heroText.copy(alpha = 0.2f))
                     Spacer(Modifier.height(8.dp))
                     SummaryBreakdownRow(
                         label = stringResource(R.string.finance_breakdown_received, creditCount),
@@ -929,7 +931,7 @@ private fun MonthSummaryCard(
                     Text(
                         text = stringResource(R.string.finance_summary_tx_count, txCount),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = heroSubtext,
                     )
                     // Money in another currency is never added to these
                     // figures (no exchange rates, so a converted total would
@@ -939,7 +941,7 @@ private fun MonthSummaryCard(
                         Text(
                             text = pluralStringResource(R.plurals.finance_summary_other_currency, otherCurrencyCount, otherCurrencyCount),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = heroSubtext,
                         )
                     }
                 }

@@ -1994,20 +1994,31 @@ private fun SettingRow(
     singleLineSubtitle: Boolean = false,
     leadingIcon: ImageVector? = null,
 ) {
-    ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        leadingContent = leadingIcon?.let { { DecorativeRowIcon(it) } },
-        headlineContent = { Text(title) },
-        supportingContent = {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (singleLineSubtitle) 1 else Int.MAX_VALUE,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-    )
+    androidx.compose.material3.Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 3.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        ListItem(
+            modifier = Modifier.clickable(onClick = onClick),
+            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            leadingContent = leadingIcon?.let { { DecorativeRowIcon(it) } },
+            headlineContent = { Text(title) },
+            supportingContent = {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (singleLineSubtitle) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
+    }
 }
 
 /**
@@ -2028,19 +2039,30 @@ private fun ToggleRow(
     onToggle: (Boolean) -> Unit,
     leadingIcon: ImageVector? = null,
 ) {
-    ListItem(
-        modifier = Modifier.clickable { onToggle(!checked) },
-        leadingContent = leadingIcon?.let { { DecorativeRowIcon(it) } },
-        headlineContent = { Text(title) },
-        supportingContent = {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        trailingContent = { Switch(checked = checked, onCheckedChange = onToggle) },
-    )
+    androidx.compose.material3.Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 3.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        ListItem(
+            modifier = Modifier.clickable { onToggle(!checked) },
+            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            leadingContent = leadingIcon?.let { { DecorativeRowIcon(it) } },
+            headlineContent = { Text(title) },
+            supportingContent = {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            trailingContent = { Switch(checked = checked, onCheckedChange = onToggle) },
+        )
+    }
 }
 
 /**
@@ -2057,19 +2079,30 @@ private fun NavigableToggleRow(
     onToggle: (Boolean) -> Unit,
     icon: ImageVector? = null,
 ) {
-    ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        leadingContent = icon?.let { { DecorativeRowIcon(it) } },
-        headlineContent = { Text(title) },
-        supportingContent = {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        trailingContent = { Switch(checked = checked, onCheckedChange = onToggle) },
-    )
+    androidx.compose.material3.Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 3.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        ListItem(
+            modifier = Modifier.clickable(onClick = onClick),
+            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            leadingContent = icon?.let { { DecorativeRowIcon(it) } },
+            headlineContent = { Text(title) },
+            supportingContent = {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            trailingContent = { Switch(checked = checked, onCheckedChange = onToggle) },
+        )
+    }
 }
 
 /** "INR (₹)" - the ISO code first (what a bank SMS prints), its display symbol after. */

@@ -517,15 +517,28 @@ fun MessageComposerBar(
                 val enabled = draft.isNotBlank() || attachments.isNotEmpty()
                 val scheduleAvailable = scheduleHintVisible(draft, attachments.size)
                 val scheduleSmsOnly = stringResource(R.string.compose_attachment_schedule_sms_only)
+                val sendContainerColor by androidx.compose.animation.animateColorAsState(
+                    targetValue =
+                        if (enabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                    label = "send_container_color",
+                )
+                val sendIconTint by androidx.compose.animation.animateColorAsState(
+                    targetValue =
+                        if (enabled) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    label = "send_icon_tint",
+                )
                 Box {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color =
-                            if (enabled) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
+                        shape = CircleShape,
+                        color = sendContainerColor,
                         modifier =
                             Modifier.combinedClickable(
                                 enabled = enabled,
@@ -543,13 +556,8 @@ fun MessageComposerBar(
                         Icon(
                             Icons.AutoMirrored.Outlined.Send,
                             contentDescription = stringResource(R.string.action_send),
-                            tint =
-                                if (enabled) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            modifier = Modifier.padding(10.dp),
+                            tint = sendIconTint,
+                            modifier = Modifier.padding(11.dp),
                         )
                     }
                     if (scheduleAvailable) {

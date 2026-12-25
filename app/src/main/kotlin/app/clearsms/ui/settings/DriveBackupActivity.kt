@@ -526,9 +526,22 @@ class DriveBackupActivity : ComponentActivity() {
                                 Text(stringResource(title), style = MaterialTheme.typography.headlineSmall)
                             }
                             if (page == "overview") {
-                                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                                        Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Image(painterResource(R.drawable.ic_google_drive_official), contentDescription = null, modifier = Modifier.size(36.dp))
+                                ElevatedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(24.dp),
+                                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                                ) {
+                                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                modifier = Modifier.size(48.dp),
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Image(painterResource(R.drawable.ic_google_drive_official), contentDescription = null, modifier = Modifier.size(28.dp))
+                                                }
+                                            }
                                             Column(Modifier.weight(1f)) {
                                                 Text(stringResource(if (lastBackup > 0) R.string.drive_mock_last_backup else R.string.drive_overview), style = MaterialTheme.typography.titleMedium)
                                                 if (lastBackup > 0) {
@@ -539,7 +552,7 @@ class DriveBackupActivity : ComponentActivity() {
                                                 } else Text(stringResource(R.string.drive_never_backed_up), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
-                                        if (!connected) Text(stringResource(R.string.drive_connect_first), style = MaterialTheme.typography.bodySmall)
+                                        if (!connected) Text(stringResource(R.string.drive_connect_first), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         val isBackupActive = backupRunning || automaticRunning || (busy && !restoreBusy && !restoreAuthPending && !scheduleAuthPending && !accountFeedbackActive)
                                         val backupMessage = if (backupRunning) backupStage else if (automaticRunning) automaticStage else if (isBackupActive) busyLabel else if (!connected && status == getString(R.string.drive_backup_ready)) "" else status
                                         if (isBackupActive) {
@@ -575,11 +588,16 @@ class DriveBackupActivity : ComponentActivity() {
                                         } else if (backupMessage.isNotBlank() && backupMessage != getString(R.string.drive_backup_ready) && backupMessage != getString(R.string.drive_backup_saved)) {
                                             Text(backupMessage, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                                         }
-                                        Button(onClick = {
-                                            val shouldUpload = connected
-                                            pendingAction = if (shouldUpload) "upload" else "connect"
-                                            authorize { if (shouldUpload) upload() }
-                                        }, enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning && !restoreNeedsRecovery, modifier = Modifier.fillMaxWidth()) {
+                                        Button(
+                                            onClick = {
+                                                val shouldUpload = connected
+                                                pendingAction = if (shouldUpload) "upload" else "connect"
+                                                authorize { if (shouldUpload) upload() }
+                                            },
+                                            enabled = !busy && !backupRunning && !automaticRunning && !restoreRunning && !restoreNeedsRecovery,
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                                        ) {
                                             if (connected) {
                                                 Icon(Icons.Outlined.CloudUpload, contentDescription = null)
                                                 Spacer(Modifier.width(10.dp))
@@ -587,7 +605,8 @@ class DriveBackupActivity : ComponentActivity() {
                                             Text(stringResource(if (connected) R.string.drive_backup_now else R.string.drive_backup_connect))
                                         }
                                 }
-                                HorizontalDivider()
+                                }
+                                Spacer(Modifier.height(4.dp))
                                 val canChange = !busy && !backupRunning && !automaticRunning && !restoreRunning
                                 val scheduleLabel = stringResource(when (schedule) { 1L -> R.string.drive_backup_daily; 7L -> R.string.drive_backup_weekly; else -> R.string.drive_backup_manual })
                                 DriveOverviewRow(Icons.Outlined.Schedule, stringResource(R.string.drive_b_schedule), scheduleLabel, canChange) {
