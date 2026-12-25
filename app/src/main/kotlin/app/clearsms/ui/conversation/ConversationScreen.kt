@@ -1,5 +1,7 @@
 package app.clearsms.ui.conversation
 
+import androidx.compose.ui.draw.clip
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedVisibility
@@ -1317,15 +1319,16 @@ private fun MessageBubble(
                 modifier = if (showOtpCopy) Modifier.width(IntrinsicSize.Max) else Modifier,
                 horizontalAlignment = if (item.outgoing) Alignment.End else Alignment.Start,
             ) {
+                val bubbleShape =
+                    RoundedCornerShape(
+                        topStart = 20.dp,
+                        topEnd = 20.dp,
+                        // Squared seam against the attached button row.
+                        bottomStart = if (showOtpCopy) 0.dp else bottomStartRadius,
+                        bottomEnd = if (showOtpCopy) 0.dp else bottomEndRadius,
+                    )
                 Surface(
-                    shape =
-                        RoundedCornerShape(
-                            topStart = 20.dp,
-                            topEnd = 20.dp,
-                            // Squared seam against the attached button row.
-                            bottomStart = if (showOtpCopy) 0.dp else bottomStartRadius,
-                            bottomEnd = if (showOtpCopy) 0.dp else bottomEndRadius,
-                        ),
+                    shape = bubbleShape,
                     color = if (item.outgoing && !selected) Color.Transparent else bubbleColor,
                     border =
                         androidx.compose.foundation.BorderStroke(
@@ -1341,11 +1344,13 @@ private fun MessageBubble(
                         Modifier
                             .then(
                                 if (item.outgoing && !selected) {
-                                    Modifier.background(
-                                        androidx.compose.ui.graphics.Brush.linearGradient(
-                                            colors = listOf(Color(0xFF173A8A), Color(0xFF1E40AF)),
-                                        ),
-                                    )
+                                    Modifier
+                                        .clip(bubbleShape)
+                                        .background(
+                                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                                colors = listOf(Color(0xFF173A8A), Color(0xFF1E40AF)),
+                                            ),
+                                        )
                                 } else {
                                     Modifier
                                 },
