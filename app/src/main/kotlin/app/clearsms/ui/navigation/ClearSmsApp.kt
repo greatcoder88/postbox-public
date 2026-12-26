@@ -26,6 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.dp
@@ -94,6 +97,7 @@ private data class BottomDestination(
     val tab: StartDestination,
     val route: String,
     val icon: ImageVector,
+    val selectedIcon: ImageVector,
     val labelRes: Int,
 )
 
@@ -191,9 +195,27 @@ private fun MainScaffold(
 ) {
     val destinations =
         listOf(
-            BottomDestination(StartDestination.INBOX, Routes.INBOX, Icons.Outlined.ChatBubbleOutline, R.string.nav_inbox),
-            BottomDestination(StartDestination.FINANCE, Routes.FINANCE, Icons.Outlined.AccountBalanceWallet, R.string.nav_finance),
-            BottomDestination(StartDestination.ALERTS, Routes.ALERTS, Icons.Outlined.Notifications, R.string.nav_alerts),
+            BottomDestination(
+                StartDestination.INBOX,
+                Routes.INBOX,
+                Icons.Outlined.ChatBubbleOutline,
+                Icons.Rounded.ChatBubble,
+                R.string.nav_inbox,
+            ),
+            BottomDestination(
+                StartDestination.FINANCE,
+                Routes.FINANCE,
+                Icons.Outlined.AccountBalanceWallet,
+                Icons.Rounded.AccountBalanceWallet,
+                R.string.nav_finance,
+            ),
+            BottomDestination(
+                StartDestination.ALERTS,
+                Routes.ALERTS,
+                Icons.Outlined.Notifications,
+                Icons.Rounded.Notifications,
+                R.string.nav_alerts,
+            ),
         ).filter { sections.isEnabled(it.tab) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -400,8 +422,9 @@ private fun MainScaffold(
                                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     ),
                                 icon = {
+                                    val selected = currentRoute == destination.route
                                     Icon(
-                                        imageVector = destination.icon,
+                                        imageVector = if (selected) destination.selectedIcon else destination.icon,
                                         contentDescription = stringResource(destination.labelRes),
                                     )
                                 },

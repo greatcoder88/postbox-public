@@ -365,7 +365,17 @@ fun InboxScreen(
             // In a short window there is no FAB at all - the compose action
             // is in the app bar above (InboxFabPlacement).
             if (!selection.active && !snackbarShowing && fabPlacement == FabPlacement.FLOATING) {
-                FloatingActionButton(onClick = onCompose) {
+                FloatingActionButton(
+                    onClick = onCompose,
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    elevation =
+                        androidx.compose.material3.FloatingActionButtonDefaults.elevation(
+                            defaultElevation = 4.dp,
+                            pressedElevation = 6.dp,
+                        ),
+                ) {
                     Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.action_compose))
                 }
             }
