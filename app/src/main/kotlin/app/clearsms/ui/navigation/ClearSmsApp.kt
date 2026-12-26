@@ -1,5 +1,7 @@
 package app.clearsms.ui.navigation
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -367,6 +369,7 @@ private fun MainScaffold(
                     modifier =
                         Modifier
                             .onSizeChanged { settledBarHeightPx = it.height }
+                            .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -376,6 +379,7 @@ private fun MainScaffold(
                     NavigationBar(
                         containerColor = androidx.compose.ui.graphics.Color.Transparent,
                         tonalElevation = 0.dp,
+                        windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                     ) {
                         destinations.forEach { destination ->
                             NavigationBarItem(
